@@ -239,3 +239,11 @@ test("Simulation: «357» und «13» in Laufen/Roxzone werden wie überall geles
   assert.equal(parseTimeStrict("357"), 237);
   assert.ok(Number.isNaN(parseTimeStrict("13")));
 });
+
+test("Team-Tempo T: der langsamere Partner zählt, unplausible Werte nicht, einer allein reicht", async () => {
+  const { teamTempo } = await import("../src/forecast.js");
+  assert.equal(teamTempo(["3:50", "3:50", "3:50", "3:50"], ["3:56", "3:56", "3:54", "3:58"]), t("3:56"));
+  assert.equal(teamTempo(["3:56"], ["3:50"]), t("3:56"));
+  assert.equal(teamTempo(["3:52", "13"], []), t("3:52"));
+  assert.ok(Number.isNaN(teamTempo([], undefined)));
+});

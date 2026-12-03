@@ -79,6 +79,20 @@ export function checkRun(raw) {
 }
 
 /**
+ * Team-Tempo T (s/km) aus den Pacing-Test-Zeiten beider Partner: Im Doubles laufen beide zusammen, also bestimmt der
+ * LANGSAMERE das Tempo. Je Person zählt der Schnitt ihrer plausiblen Zeiten (checkRun); hat nur einer Werte, zählt seiner.
+ * @param {...Array} persons je Person die Rohwerte der Wiederholungen ("3:52" o. ä.)
+ * @returns {number} Sekunden pro km oder NaN
+ */
+export function teamTempo(...persons) {
+  const avgs = persons
+    .map((a) => (a || []).map(checkRun).filter((c) => c.ok).map((c) => c.s))
+    .filter((v) => v.length)
+    .map(mean);
+  return avgs.length ? Math.max(...avgs) : NaN;
+}
+
+/**
  * Lauf-Testzeiten beider Partner je Wiederholung zusammenführen. Laufen sie zusammen (Pacing-Test), sind die Zeiten gleich;
  * weichen sie um mehr als 2,5 % ab, ist das ein Messfehler (z. B. eine Uhr mit falscher Distanz) und der schnellere Wert zählt.
  * @param {number[][]} persons je Person die Zeiten der Wiederholungen (Sekunden, ungültig = ignoriert)

@@ -93,4 +93,4 @@
 
 ### Task 5: Abnahme
 
-- [ ] `npm test` grün; `sw.js` Version erhöht; `UI_UX_AUDIT.md` und `docs/analyse-tab-anforderungen.md` nachgeführt; Screenshots der fünf Einheitstypen bei 390 px ohne Abschneidung.
+- [ ] `npm test` grün; `sw.js` Version erhöht; `docs/UI_UX_AUDIT.md` und `docs/analyse-tab-anforderungen.md` nachgeführt; Screenshots der fünf Einheitstypen bei 390 px ohne Abschneidung.

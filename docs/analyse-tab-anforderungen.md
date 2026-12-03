@@ -222,7 +222,7 @@ Barrierefreiheit: Diagramm erreichbar per Tastatur (Pfeile bewegen den Cursor, +
 3. **Daten:** Training Effect, Belastungswert; Zonengrenzen; danach optional Laufeffizienz-Reihen.
 4. **Verlauf:** Trend, Wochenumfang, Zonenverteilung, Liste.
 5. **Vergleich:** Gleicher Stapel mit Partner-Linie.
-6. **Aufräumen:** `sw.js`-Version, Tests, `UI_UX_AUDIT.md` nachführen.
+6. **Aufräumen:** `sw.js`-Version, Tests, `docs/UI_UX_AUDIT.md` nachführen.
 
 ## 12. Funktionsprüfung (17.11.): reicht das für eine eigenständige, professionelle Analyse?
 

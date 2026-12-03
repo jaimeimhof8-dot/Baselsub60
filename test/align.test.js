@@ -218,7 +218,7 @@ for (const noise of [3, 8, 0]) for (const [ln, steps] of Object.entries(LAYOUTS_
       const names = Object.keys(MUTS_HR).filter((x) => !(ln === "nurStationen" && x === "trinken"));
       // «fehlt» höchstens einmal: Fehlen zwei Runden samt Zeit (ganze Periode ausgelassen), ist bei gleichen Perioden nicht erkennbar, welche.
       // «fehlt» und «trinken» nicht zusammen: ein ausgelassener Schritt, an dessen Stelle eine Trinkpause gleicher Länge mit Arbeitspuls steht,
-      // ist aus Zeit, Strecke und Puls nicht erkennbar (bekannte Grenze, PLAN_RUNDENUEBERNAHME_V3.md).
+      // ist aus Zeit, Strecke und Puls nicht erkennbar (bekannte Grenze, docs/plaene/PLAN_RUNDENUEBERNAHME_V3.md).
       let gone = false, drank = false;
       for (let q = 1 + Math.floor(R() * 3); q > 0; q--) { const nm = names[Math.floor(R() * names.length)]; if ((nm === "fehlt" && (gone || drank)) || (nm === "trinken" && gone)) continue; if (nm === "fehlt") gone = true; if (nm === "trinken") drank = true; MUTS_HR[nm](laps, R); }
       const r = alignLaps(laps, steps);

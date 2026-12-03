@@ -3,7 +3,9 @@
 Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Browser und als installierte App auf dem Handy.
 
 ## Status
-- Stand 03.12.2026: Ordner aufgeräumt (Pläne und Notizen in `docs/`, alte Trainingspläne in `plans/archiv/`). Am App-Code nichts geändert.
+- Live: https://baselsub60.vercel.app (Vercel, deployt automatisch bei Push auf `main`).
+- Stand 03.12.2026 (v145): Ordner aufgeräumt; Team-Tempo T = langsamerer Partner statt Mittel beider.
+- Regel für Plan-Anpassungen: Tempos nur nach Testtagen ändern, max. 3 s/km, nur Intervalle, nur wenn beide schneller. Zone 2 und 4:05-Renntempo bleiben fest. Nächster Lauftest: Tag 78 (Di 29.12.).
 - Aktueller Trainingsplan: `plans/plan13c_plus_v4.json` (Import-Anleitung: `plans/IMPORT_V4.md`).
 - Offene Baustellen laut `docs/BESTANDSAUFNAHME.md`: `index.html` sehr gross (26'000 Zeilen), doppelte CSS-Regeln, kleine Knöpfe.
 

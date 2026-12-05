@@ -53,4 +53,5 @@ _Damit Claude dieselben Fehler nicht wiederholt. Format: Was versucht → warum 
 - Team-Test mit Solo-Test vergleichen: falsche Coach-Analyse. Team nur mit Team vergleichen (v150).
 - `npm test` / Node: Node ist nicht installiert. Tests laufen mit macOS-jsc + Shims.
 - Garmin Personal API über Supabase (05.12.): Schlüssel-Tausch liefert vom Supabase-Server immer 500 (ohne Text), vom Mac aus mit demselben Schlüssel 200. Eigener User-Agent wie Garmins Python-Vorlage half nicht (v21). Vermutung: Garmin sperrt Rechenzentren. Von Vercel aus klappt der Tausch (200, 05.12.). Direkt aus dem Browser geht auch nicht (Garmin erlaubt kein CORS). → Anderen Weg wählen (siehe «Gerade dran»).
+- Geheimwort per `openssl rand -hex 32 | pbcopy` eingetragen (05.12.): Vercel speicherte den Zeilenumbruch mit → Supabase-Anfrage abgelehnt (`relay 401 secret`). Jetzt: Vercel vergleicht ohne Leerzeichen/Umbruch (`89dfcf2`).
 - Vorschau-Server auf dem Desktop starten: macOS blockiert das. Python-Server per Bash nutzen.

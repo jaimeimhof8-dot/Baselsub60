@@ -4,16 +4,16 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 
 ## Stand
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten: Plan, Tests, Rennprognose, Garmin/Strava-Abgleich.
-- **Gerade dran:** «Auf Uhr senden» über den alten Login, Daten weiter über den Schlüssel. Server (Edge Function `garmin` v24) und App v156 sind live. Erster Sende-Test (05.12., 22:07/22:08) gab 400 ohne Garmin-Anfrage: send_login, bad_workout oder not_connected. Meldung war unlesbar (orange, nach 4 s weg) → v156: Warnungen bleiben je nach Länge bis 15 s, Antippen schliesst.
-  Nächster Schritt: Jaime meldet sich in der App unter Menü → Strava / Garmin → «Auf die Uhr senden einrichten» mit dem alten Login an, dann beim Sonntagslauf «Auf Uhr senden» tippen und Protokoll prüfen (`garmin fehler` in function_logs).
+- **Gerade dran:** nichts offen. Nächstes siehe «Offen».
 - **Fertig:**
+  - 05.12. «Auf Uhr senden» klappt (Jaime, 22:12): Daten über den Schlüssel, Senden über den alten Login (`tok.send`).
   - 05.12. v156: Warn-Hinweise bleiben länger stehen (bis 15 s) und lassen sich antippen.
   - 05.12. Edge Function `garmin` v24 hochgeladen (Schlüssel für Daten, alter Login als `tok.send` fürs Senden), danach App v155 (sw.js + «App-Version 155») gepusht.
   - 05.12. Ursache gefunden: Die Personal API kann nur lesen. Workout anlegen gibt 404 (die App zeigte «Garmin nicht erreichbar»). Jaimes alter Login wurde beim Umstieg auf den Schlüssel überschrieben (eine Zeile pro Person in `garmin_tokens`).
   - 05.12. v154 live: «Auf Uhr senden» fehlte in der neuen Tageskarte (`s7HeroHtml`, Heute / «Als Nächstes»), jetzt über `watchRow()` drin. Im Browser bestätigt.
   - 05.12. Jaime per Garmin-Schlüssel verbunden, Datenabgleich ohne Fehler. Tausch über Vercel (`api/garmin-exchange.js`).
 - **Offen / nächste Schritte:**
-  1. Siehe «Gerade dran» (echter Sende-Test).
+  1. Prüfen, ob das gesendete Workout auf der Uhr richtig ankommt (Schritte, Tempo-Bereiche, im Kalender am richtigen Tag).
   2. Nach der nächsten Einheit: Runden, Zeitreihe und Pulszonen über die Personal API prüfen. Training Readiness ist «leer».
   3. Jimoh auf Schlüssel umstellen. Sein alter Login bleibt dabei automatisch als Sende-Zugang (`withKey`). `garmin-login/` darum **nicht** abbauen, er wird fürs Senden gebraucht.
   4. Auf beiden Handys die neue Version bestätigen (App einmal ganz schliessen).

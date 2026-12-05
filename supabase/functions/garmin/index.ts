@@ -52,7 +52,9 @@ const NATIVE = {
 // pak = offizieller Personal-API-Schlüssel (apiKey); rexp = Ablauf des Schlüssels (laut Auswahl beim Eintragen, sonst unbekannt = 0)
 type Tok = { access: string; refresh: string; clientId: string; exp: number; rexp: number; name?: string; full?: string; pak?: boolean; apiKey?: string };
 const host = (t: Tok) => (t.pak ? PAPI : API);
-const hdrs = (t: Tok) => (t.pak ? {} : NATIVE);
+// Personal API: wie die offizielle Python-Vorlage (requests) anfragen. Vermutung 05.12.: Garmin antwortet dem Server sonst mit 500 (vom Mac aus klappt derselbe Schlüssel)
+const PAK_UA = { "User-Agent": "python-requests/2.32.3" };
+const hdrs = (t: Tok) => (t.pak ? PAK_UA : NATIVE);
 
 /* ---------- Verschlüsselung ---------- */
 let aesKey: CryptoKey | null = null;
@@ -83,7 +85,7 @@ function jwtClaims(t: string): Record<string, unknown> {
 /** Personal-API-Schlüssel gegen einen 24-Std.-Zugang tauschen. Abgelehnt (abgelaufen/gelöscht) → "relogin". */
 async function exchange(tok: Tok): Promise<Tok> {
   let r: Response;
-  try { r = await fetch(PAPI + PAK_TOKEN, { method: "POST", headers: { Accept: "*/*", Authorization: "ApiKey " + tok.apiKey } }); }
+  try { r = await fetch(PAPI + PAK_TOKEN, { method: "POST", headers: { ...PAK_UA, Accept: "*/*", Authorization: "ApiKey " + tok.apiKey } }); }
   catch (e) { throw fail("garmin_down", 0, "pak-fetch: " + String(e).slice(0, 200)); }
   const ct = r.headers.get("content-type") || "";
   if (r.status === 400 || r.status === 401 || r.status === 403) throw fail("relogin", r.status, "pak " + r.status + " " + ct);

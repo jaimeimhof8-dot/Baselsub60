@@ -97,10 +97,27 @@ export function applyTests(tests, col, found, { onlyEmpty = false } = {}) {
  * Nur mit allen acht Stationen, sonst null (dann fehlen Zeiten: missing = Namen).
  * @returns {{entry: {i, st, fresh, src}|null, missing: string[]}}
  */
-export function teamTestEntry(found) {
+export function teamTestEntry(found, { hand = 0, at = null } = {}) {
   const team = (found && found.team) || {};
   const missing = STATION_NAMES.filter((_, r) => !team[r]);
-  return { entry: missing.length ? null : { i: 1, st: STATION_NAMES.map((_, r) => team[r]), fresh: true, src: "test" }, missing };
+  return { entry: missing.length ? null : { i: 1, st: STATION_NAMES.map((_, r) => team[r]), fresh: true, src: "test", hand, at }, missing };
+}
+
+const fullTeamEntry = (e) => !!e && !e.off && e.src === "test" && Array.isArray(e.st) && e.st.length === 8 && e.st.every(Boolean);
+
+/**
+ * Team-Test: welche Teamzeiten gelten für beide Konten? Beide Geräte wählen mit denselben Regeln, also dieselben Zeiten.
+ * 1. nur vollständige Team-Test-Einträge, 2. mehr von Hand/Stoppuhr eingetragene Stationen (hand) vor Uhr-Runden,
+ * 3. der frühere Eintrag (at), 4. zuletzt die Zeiten selbst, damit es nie vom Gerät abhängt.
+ * @returns der bessere Eintrag (unverändert) oder null
+ */
+export function pickTeamEntry(a, b) {
+  const A = fullTeamEntry(a) ? a : null, B = fullTeamEntry(b) ? b : null;
+  if (!A || !B) return A || B;
+  if ((A.hand || 0) !== (B.hand || 0)) return (A.hand || 0) > (B.hand || 0) ? A : B;
+  const ta = A.at || "9999", tb = B.at || "9999";
+  if (ta !== tb) return ta < tb ? A : B;
+  return A.st.join() <= B.st.join() ? A : B;
 }
 
 /**

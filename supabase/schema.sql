@@ -38,11 +38,19 @@ language sql stable security definer set search_path = public as $$
   where m.team = public.my_team();
 $$;
 
--- Profilwerte des Partners (Arbeitsgewichte + Tests), nur lesen. Gibt nichts sonst aus seinem Plan heraus
--- (keine Notizen, Check-ins, Strava). Ändern kann jeder nur die eigene Zeile, siehe Policies unten.
-create or replace function public.partner_profile() returns table (name text, weights jsonb, tests jsonb, updated_at timestamptz)
+-- Profilwerte des Partners (Arbeitsgewichte + Tests + Team-Test-Zeiten), nur lesen. Gibt nichts sonst aus seinem Plan heraus
+-- (keine Notizen, Check-ins, Strava). simres: nur Einträge mit src = "test" (Team-Stationstest, damit beide dieselbe Teamzeit haben),
+-- keine eigenen Simulationen. Ändern kann jeder nur die eigene Zeile, siehe Policies unten.
+-- Rückgabe hat sich geändert (simres neu, 05.12.2026): darum erst löschen, dann neu anlegen.
+drop function if exists public.partner_profile();
+create or replace function public.partner_profile() returns table (name text, weights jsonb, tests jsonb, updated_at timestamptz, simres jsonb)
 language sql stable security definer set search_path = public as $$
-  select m.name, coalesce(p.data -> 'weights', '{}'::jsonb), coalesce(p.data -> 'tests', '{}'::jsonb), p.updated_at
+  select m.name, coalesce(p.data -> 'weights', '{}'::jsonb), coalesce(p.data -> 'tests', '{}'::jsonb), p.updated_at,
+         coalesce((
+           select jsonb_object_agg(e.key, e.value)
+           from jsonb_each(case when jsonb_typeof(p.data -> 'simres') = 'object' then p.data -> 'simres' else '{}'::jsonb end) as e
+           where e.value ->> 'src' = 'test'
+         ), '{}'::jsonb)
   from public.members m
   join auth.users u        on lower(u.email) = lower(m.email)
   join public.plan_state p on p.user_id = u.id

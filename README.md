@@ -5,9 +5,11 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 ## Stand
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten; Plan, Tests, Rennprognose.
 - **Fertig (05.12.2026, v147 live):** Stationen-Test hat eigene Schritte (Station/Pause), Uhr-Runden nur bei eindeutigem Wechsel Station/Pause übernommen; Team-Test zählt als Team-Stationstest (S.simres, fresh, × 1,05) in der Prognose; «Verlauf der Prognose» (S.fcLog) mit Zeitpunkt, alt → neu und Grund; Hundertstel «3:29:86» erkannt.
+- **Gebaut, noch nicht live (05.12.2026, v148):** Team-Test: beide Konten bekommen dieselbe Teamzeit. `pickTeamEntry` (src/testsync.js): Stoppuhr/Hand (Feld `hand`) vor Uhr-Runden, sonst der frühere (`at`). `adoptPartnerTeam` (index.html) übernimmt die Teamzeit des Partners in S.simres (`from: "partner"`) und in leere/Gewichts-/App-Zeilen; eigene Uhr-Runden überschreiben sie nicht mehr. `S.wrow` merkt, welche Zeilen die App selbst geschrieben hat.
 - **Offen / nächste Schritte:**
-  1. Auf dem Handy prüfen: App-Version 147, Garmin-Abruf, Team-Test vom 05.12. vollständig (alle 8 Zeiten) und in der Rennprognose sichtbar.
-  2. Vorher bestätigte falsche Zeiten in den Zeilen vom 05.12. von Hand korrigieren.
+  0. Supabase: neue `partner_profile()` aus `supabase/schema.sql` (gibt zusätzlich `simres`, nur src = test) einspielen – ohne sie bleibt die Partner-Teamzeit leer. Dann v148 pushen.
+  1. Auf dem Handy prüfen: App-Version 148, beide Konten zeigen am 05.12. Ski 3:30, Push 1:01, Pull 2:38, BBJ 1:54, Row 3:33, Farmers 1:43, Lunges 2:53, WB 3:29 und der Team-Test ist in der Rennprognose.
+  2. Solo-Benchmarks reparieren (Teamzeiten waren mit v145 hineingerutscht): Jaime Ski 3:57 (statt 3:29); Jimoh vorher Ski 3:58, Push 1:56, Pull 3:22, BBJ 3:02, Row/Farmers/Lunges/WB leer.
   3. Faktor 1,05 (frisch → Rennen) an der ersten vollen Simulation ab 85 % überprüfen.
   4. Nächster Lauftest: Tag 78 (Di 29.12.).
 - **Entscheidungen & Fallstricke:**

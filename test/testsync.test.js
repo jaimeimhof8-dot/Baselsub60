@@ -99,3 +99,32 @@ test("Re-Test 05.12.2026: Uhr-Runden wechseln Station/Pause ab, Stoppuhr mit Hun
   assert.equal(f.team[1], "1:01"); // frisch schneller als im Rennen: nicht als unplausibel verwerfen
   assert.equal(Object.keys(f.team).length, 8);
 });
+
+test("Team-Test: beide Konten bekommen dieselbe Teamzeit (Stoppuhr vor Uhr)", async () => {
+  const { pickTeamEntry } = await import("../src/testsync.js");
+  // 05.12.2026: Jaimes Uhr (Runden gedrückt) gegen Jimohs Stoppuhr-Einträge
+  const uhr = { i: 1, st: ["3:31", "1:09", "2:38", "1:49", "3:34", "1:44", "2:54", "3:05"], fresh: true, src: "test", hand: 0, at: "2026-12-05T18:00:00Z" };
+  const stopp = { i: 1, st: ["3:30", "1:01", "2:38", "1:54", "3:33", "1:43", "2:53", "3:29"], fresh: true, src: "test", hand: 8, at: "2026-12-05T19:00:00Z" };
+  // Von Hand gestoppt schlägt Uhr-Runden, egal auf welchem Gerät gerechnet wird
+  assert.equal(pickTeamEntry(uhr, stopp), stopp);
+  assert.equal(pickTeamEntry(stopp, uhr), stopp);
+  // Gleich viele Handzeiten: der frühere Eintrag gilt, auf beiden Geräten gleich
+  const uhr2 = { ...stopp, hand: 0, at: "2026-12-05T17:00:00Z" };
+  assert.equal(pickTeamEntry(uhr, uhr2), uhr2);
+  assert.equal(pickTeamEntry(uhr2, uhr), uhr2);
+  // Unvollständig, gelöscht oder keine Team-Test-Zeiten zählen nicht
+  assert.equal(pickTeamEntry(null, stopp), stopp);
+  assert.equal(pickTeamEntry(uhr, { ...stopp, st: stopp.st.slice(0, 7) }), uhr);
+  assert.equal(pickTeamEntry(uhr, { off: true, src: "test" }), uhr);
+  assert.equal(pickTeamEntry(uhr, { ...stopp, src: undefined }), uhr);
+  assert.equal(pickTeamEntry(null, null), null);
+});
+
+test("Team-Test-Eintrag merkt sich Handzeiten und Zeitpunkt", async () => {
+  const { teamTestEntry } = await import("../src/testsync.js");
+  const f = extractTests(teamTest, ["3:29:86", "1:01:33", "2:37:94", "1:54:29", "3:32:77", "1:43:06", "2:53:36", "3:29:09"]);
+  const e = teamTestEntry(f, { hand: 8, at: "2026-12-05T13:35:00Z" }).entry;
+  assert.deepEqual(e.st, ["3:30", "1:01", "2:38", "1:54", "3:33", "1:43", "2:53", "3:29"]);
+  assert.equal(e.hand, 8);
+  assert.equal(e.at, "2026-12-05T13:35:00Z");
+});

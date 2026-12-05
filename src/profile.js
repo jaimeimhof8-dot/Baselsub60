@@ -30,5 +30,16 @@ export function cleanWeights(w) {
 /** Zeile aus partner_profile() → Profil des Partners (nur lesen). null, wenn es keinen Partner-Stand gibt. */
 export function partnerProfile(row) {
   if (!row || typeof row.name !== "string") return null;
-  return { name: row.name, weights: cleanWeights(row.weights), tests: personTests(row.tests, colOf(row.name)), at: row.updated_at || null };
+  return { name: row.name, weights: cleanWeights(row.weights), tests: personTests(row.tests, colOf(row.name)), teamTests: cleanTeamTests(row.simres), at: row.updated_at || null };
+}
+
+/** Team-Test-Einträge des Partners (S.simres mit src "test"): nur vollständige, mit Datum und acht Zeiten «m:ss». */
+export function cleanTeamTests(sim) {
+  const out = {};
+  for (const [d, v] of Object.entries(sim && typeof sim === "object" ? sim : {})) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(d) || !v || v.off || v.src !== "test" || !Array.isArray(v.st) || v.st.length !== STATIONS) continue;
+    if (!v.st.every((x) => typeof x === "string" && /^\d{1,2}:\d\d$/.test(x))) continue;
+    out[d] = { i: 1, st: v.st.slice(), fresh: true, src: "test", hand: Math.max(0, Math.min(STATIONS, +v.hand || 0)), at: typeof v.at === "string" ? v.at.slice(0, 30) : null };
+  }
+  return out;
 }

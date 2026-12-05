@@ -14584,7 +14584,7 @@
       </nav>
       <div id="acct"></div>
       <!-- App-Version (gleich wie der Cache-Name in sw.js): zeigt, ob das Gerät die neueste Version ausführt -->
-      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 147</p>
+      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 148</p>
     </div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -14696,6 +14696,7 @@
         isStationTest,
         isTeamStationTest,
         teamTestEntry,
+        pickTeamEntry,
         stationIndex,
         testLapTimes,
         timesIn,
@@ -14814,6 +14815,7 @@
         later: {},
         analysis: {},
         wsplit: {},
+        wrow: {}, // Zeile → Wert, den die App selbst geschrieben hat (Uhr-Runden, Teamzeit vom Partner); alles andere gilt als von Hand
         off: {},
         simres: {},
         tests: {
@@ -15164,14 +15166,22 @@
         let n = applyTests(S.tests, myCol(), found, { onlyEmpty });
         // Team-Test: Teamzeiten (Stationen geteilt) zählen wie eine Simulation, nicht als Solo-Werte im Profil
         if (found && found.team) {
-          const iso = isoI(i), old = S.simres && S.simres[iso], te = teamTestEntry(found);
+          const iso = isoI(i), old = S.simres && S.simres[iso];
+          // Stationszeilen von Hand / Stoppuhr (nicht von der App aus Uhr-Runden oder vom Partner geschrieben): zählen mehr als Uhr-Runden
+          const hand = p.i.filter((t, j) => {
+            const id = dk + "|" + j, v = String(S.val[id] || "").trim();
+            return stationIndex(t) >= 0 && timesIn(v).length && v !== String((S.wrow || {})[id] || "").trim();
+          }).length;
+          const te = teamTestEntry(found, { hand, at: old && old.at && old.from !== "partner" ? old.at : new Date().toISOString() });
           if (old && (old.off || old.src !== "test")) {
             // von Hand gelöscht oder eine eigene Simulation an diesem Tag: nicht überschreiben
           } else if (te.entry) {
-            if (!old || old.st.join() !== te.entry.st.join()) {
+            // Teamzeit vom Partner bleibt, solange die eigenen Zeilen nicht besser sind (beide Konten: dieselbe Teamzeit)
+            const next = old && old.from === "partner" ? pickTeamEntry(old, te.entry) : te.entry;
+            if (next !== old) {
               S.simres = S.simres || {};
-              S.simres[iso] = te.entry;
-              n++;
+              S.simres[iso] = next;
+              if (!old || old.st.join() !== next.st.join()) n++;
             }
           } else if (!onlyEmpty && te.missing.length && !testToast["miss" + i]) {
             testToast["miss" + i] = 1;
@@ -16378,11 +16388,52 @@
         } else {
           PP = partnerProfile((data || [])[0]);
           ppState = "ok";
+          const nt = adoptPartnerTeam();
+          if (nt) {
+            save();
+            toast(`Team-Test: Teamzeiten von ${PARTNER} übernommen – ihr habt jetzt beide dieselben Zeiten`);
+          }
           // Neue Testwerte des Partners bewegen die Prognose: im Verlauf festhalten
           clearTimeout(fcPrognoseTimer);
           fcPrognoseTimer = setTimeout(fcAnnounce, 1500);
         }
         if (view === "profile" || view === "today") render();
+      }
+      /* Team-Test: Teamzeiten des Partners übernehmen, wenn sie nach pickTeamEntry besser sind (Stoppuhr/Hand vor Uhr-Runden, sonst der frühere).
+         Beide Konten wählen nach denselben Regeln, also haben beide dieselbe Teamzeit – in der Prognose und in den Stationszeilen des Tages.
+         In die Zeilen nur, wo nichts von Hand steht: leer, nur Gewicht («202 kg» → «202 kg · 1:01») oder eine von der App geschriebene Zeit. */
+      function adoptPartnerTeam() {
+        if (!PP || !PP.teamTests) return 0;
+        let n = 0;
+        for (const [iso, pe] of Object.entries(PP.teamTests)) {
+          const [y, mo, d] = iso.split("-").map(Number),
+            i = idxFromDate(new Date(y, mo - 1, d)),
+            p = dayPlan(i);
+          if (!isTeamStationTest(p)) continue;
+          const own = S.simres && S.simres[iso];
+          if (own && (own.off || own.src !== "test")) continue; // von Hand gelöscht oder eigene Simulation
+          if (pickTeamEntry(own, pe) !== pe || (own && own.st.join() === pe.st.join())) continue;
+          S.simres = S.simres || {};
+          S.simres[iso] = { ...pe, from: "partner" };
+          const dk = keyI(i);
+          S.wrow = S.wrow || {};
+          p.i.forEach((t, j) => {
+            const r = stationIndex(t);
+            if (r < 0) return;
+            const id = dk + "|" + j,
+              cur = String(S.val[id] || "").trim(),
+              app = !!cur && cur === String(S.wrow[id] || "").trim();
+            if (cur && !app && timesIn(cur).length) return; // eigene Handzeit bleibt
+            const base = cur
+              .split(" · ")
+              .map((x) => x.trim())
+              .filter((x) => x && x !== "–" && !timesIn(x).length)
+              .join(" · ");
+            S.val[id] = S.wrow[id] = base ? base + " · " + pe.st[r] : pe.st[r];
+          });
+          n++;
+        }
+        return n;
       }
       const myCol = () => colOf(ME);
       const myTests = () => personTests(S.tests, myCol());
@@ -23398,6 +23449,7 @@
             // Stationen-Test: Gewicht ohne Zeit («202 kg») bleibt stehen, die Uhr-Zeit kommt dahinter («202 kg · 1:09»)
             if (steps.test && !timesIn(cur).length && arr.length === 1 && arr[0] != null) {
               S.val[id] = cur + " · " + mmss(arr[0]);
+              (S.wrow = S.wrow || {})[id] = S.val[id];
               n++;
             }
             continue;
@@ -23405,6 +23457,7 @@
           // Hat die Uhr für einen Teil der Zeile keine sichere Zeit, bleibt der bisherige Wert dieses Teils (z. B. Handeintrag) stehen
           const old = String(S.val[id] || "").split(" · ").map((x) => x.trim());
           S.val[id] = arr.map((x, q) => (x != null ? mmss(x) : old[q] && old[q] !== "–" && arr.length === old.length ? old[q] : "–")).join(" · ");
+          (S.wrow = S.wrow || {})[id] = S.val[id];
           n++;
         }
         // Testtag (Benchmark, Re-Test, Team-Test): Uhr- und Stoppuhrzeiten gleich in Tests bzw. Prognose übernehmen
@@ -23443,6 +23496,9 @@
       function importWatchSplits(i, force) {
         const steps = s7Steps(dayPlan(i));
         if (!steps) return false;
+        // Team-Test mit Teamzeit vom Partner (Stoppuhr): die eigenen Uhr-Runden überschreiben sie nicht, beide behalten dieselbe Zeit
+        const tsr = S.simres && S.simres[isoI(i)];
+        if (!force && tsr && tsr.from === "partner" && isTeamStationTest(dayPlan(i))) return false;
         const r = watchSplitsFor(i, steps),
           dk = keyI(i);
         if (!r || (!force && S.wsplit[dk] === r.act.id)) return false;

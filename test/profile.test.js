@@ -27,3 +27,18 @@ test("Partnerprofil vom Server wird bereinigt", () => {
   assert.equal(partnerProfile({ name: 5 }), null);
   assert.deepEqual(cleanWeights("kaputt"), {});
 });
+
+test("Partnerprofil: Team-Test-Zeiten (simres) nur sauber und vollständig übernehmen", () => {
+  const st = ["3:30", "1:01", "2:38", "1:54", "3:33", "1:43", "2:53", "3:29"];
+  const p = partnerProfile({ name: "Jimoh", simres: {
+    "2026-12-05": { i: 1, st, fresh: true, src: "test", hand: 8, at: "2026-12-05T13:35:00Z" },
+    "2026-12-06": { i: 1, st: st.slice(0, 7), src: "test" }, // unvollständig
+    "2026-12-07": { i: 0.9, st, src: "sim" }, // eigene Simulation, kein Team-Test
+    "2026-12-08": { off: true, src: "test" }, // gelöscht
+    "x<script>": { i: 1, st, src: "test" }, // kein Datum
+    "2026-12-09": { i: 1, st: ["3:30", "<b>", ...st.slice(2)], src: "test" }, // keine Zeit
+  } });
+  assert.deepEqual(Object.keys(p.teamTests), ["2026-12-05"]);
+  assert.deepEqual(p.teamTests["2026-12-05"], { i: 1, st, fresh: true, src: "test", hand: 8, at: "2026-12-05T13:35:00Z" });
+  assert.deepEqual(partnerProfile({ name: "Jimoh" }).teamTests, {});
+});

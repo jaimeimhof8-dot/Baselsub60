@@ -14584,7 +14584,7 @@
       </nav>
       <div id="acct"></div>
       <!-- App-Version (gleich wie der Cache-Name in sw.js): zeigt, ob das Gerät die neueste Version ausführt -->
-      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 156</p>
+      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 157</p>
     </div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -14719,6 +14719,7 @@
       import { simSteps } from "./src/simsteps.js";
       import { lauftagSteps, alignLauf } from "./src/lauftag.js";
       import { planSteps } from "./src/garmin-workout.js";
+      import { autoPlan, fingerprint } from "./src/garmin-auto.js";
       import {
         flatten,
         targetSec,
@@ -15851,6 +15852,10 @@
           )
         )
           return "";
+        const w = gmWorkout(i),
+          on = (S.garmin.sent || {})[w.iso];
+        if (on && on.fp === fingerprint(w.name, w.steps))
+          return `<div class="watch-row"><span>✓ Auf der Uhr</span><a class="lnk" href="${GC_OPEN}">Connect öffnen</a></div>`;
         return gmSent.has(i)
           ? `<div class="watch-row"><span>${gmSent.get(i) ? "✓ Auf der Uhr eingeplant" : "In Garmin angelegt, nicht eingeplant"}</span><a class="lnk" href="${GC_OPEN}">Connect öffnen</a></div>`
           : `<div class="watch-row"><button type="button" class="lnk" data-act="gm-push" data-i="${i}">Auf Uhr senden</button></div>`;
@@ -17313,6 +17318,7 @@
           if (r.shape) console.info("Garmin-Formate", r.shape);
           if (r.name) S.garmin.conn = { ...S.garmin.conn, name: r.name };
           save();
+          gmAutoSend();
           gmMsg = n
             ? `${n} neue ${n === 1 ? "Aktivität" : "Aktivitäten"} von Garmin geladen.`
             : "Garmin ist aktuell.";
@@ -17334,6 +17340,48 @@
           )
         )
           render();
+      }
+      /* Läufe automatisch auf die Uhr (src/garmin-auto.js): nach jedem Garmin-Abgleich die Läufe von heute bis +6 Tage senden,
+         geänderte ersetzen, weggefallene löschen. Was auf der Uhr ist, steht in S.garmin.sent ({datum: {id, fp}}). */
+      const gmCanSend = () => gmOn() && !(S.garmin.conn.pak && !S.garmin.conn.send);
+      function gmWorkout(i) {
+        const p = dayPlan(i),
+          { steps, skipped } = planSteps(p);
+        return { iso: isoI(i), name: `HYROX ${p ? p.t : ""}`.slice(0, 80), steps, skipped, run: !!p && p.k === "lauf" && steps.length > 0 };
+      }
+      let gmAutoBusy = false,
+        gmAutoWarned = false;
+      async function gmAutoSend() {
+        if (gmAutoBusy || !gmCanSend() || S.garmin.auto === false || navigator.onLine === false) return;
+        gmAutoBusy = true;
+        const days = [];
+        for (let i = Math.max(0, TODAY); i <= Math.min(LAST, TODAY + 6); i++) days.push(gmWorkout(i));
+        const sent = (S.garmin.sent = S.garmin.sent || {}),
+          plan = autoPlan({ days, sent, today: isoI(TODAY) });
+        let changed = plan.drop.length > 0;
+        for (const iso of plan.drop) delete sent[iso];
+        try {
+          for (const d of plan.del) {
+            await gmInvoke({ action: "delete-workout", workoutId: d.id });
+            delete sent[d.iso];
+            changed = true;
+          }
+          for (const s of plan.send) {
+            const r = await gmInvoke({ action: "push-workout", name: s.name, date: s.iso, steps: s.steps });
+            sent[s.iso] = { id: r.workoutId, fp: s.fp };
+            changed = true;
+          }
+        } catch (e) {
+          if (e.code === "send_login" && S.garmin.conn) S.garmin.conn = { ...S.garmin.conn, send: false };
+          if (!gmAutoWarned) toast("Automatisch auf die Uhr senden: " + gmErr(e), true);
+          gmAutoWarned = true;
+          changed = true;
+        }
+        gmAutoBusy = false;
+        if (changed) {
+          save();
+          render();
+        }
       }
       /* Verbindungsstatus fehlt im Plan-Stand (z. B. nach Datenverlust oder neuem Gerät), die Tokens liegen aber noch
    auf dem Server: Status dort abfragen und die Verbindung ohne neuen Login wiederherstellen. */
@@ -17619,6 +17667,7 @@
       <div class="grid2 mt-4"><button class="btn garmin" data-act="gm-sync" ${gmBusy ? "disabled" : ""}>${gmBusy ? "Lädt …" : "Jetzt synchronisieren"}</button><button class="btn" data-act="gm-off">Trennen</button></div>
       <button class="btn ghost sm mt-2" data-act="gm-full" ${gmBusy ? "disabled" : ""}>Alles neu laden (ab Planstart)</button>
       ${c.pak ? gmSendBox(c) : ""}
+      ${gmCanSend() ? `<label class="row mt-3" style="gap:10px;align-items:center"><input type="checkbox" data-act="gm-auto" ${S.garmin.auto === false ? "" : "checked"}><span>Läufe automatisch auf die Uhr senden (nächste 7 Tage)</span></label>` : ""}
       <details class="mt-3"><summary class="sub">Erholung der letzten 14 Tage</summary>${wellTable(14)}${gmDiag()}</details></div>`
           );
         }
@@ -25634,12 +25683,22 @@
           if (!steps.length || t.disabled) return;
           t.disabled = true;
           try {
+            const w = gmWorkout(i),
+              sent = (S.garmin.sent = S.garmin.sent || {});
+            // Ältere Fassung desselben Tags zuerst aus dem Garmin-Kalender nehmen
+            if (sent[w.iso]) {
+              await gmInvoke({ action: "delete-workout", workoutId: sent[w.iso].id });
+              delete sent[w.iso];
+            }
             const r = await gmInvoke({
               action: "push-workout",
-              name: `HYROX ${p.t}`.slice(0, 80),
-              date: isoI(i),
+              name: w.name,
+              date: w.iso,
               steps,
             });
+            // Nur vollständig erkannte Läufe merken: teilweise erkannte würde die Automatik sonst wieder löschen
+            if (!skipped.length) sent[w.iso] = { id: r.workoutId, fp: fingerprint(w.name, w.steps) };
+            save();
             gmSent.set(i, !!r.scheduled);
             toast(
               `${r.scheduled ? "Für " + shortDay(i) + " im Garmin-Kalender eingeplant" : "In Garmin Connect angelegt, aber NICHT eingeplant (Garmin-Antwort: " + (r.scheduleError || "unbekannt") + ")"} – Uhr synchronisieren${skipped.length ? " · " + skipped.length + " Zeile(n) nicht übertragen" : ""}`,
@@ -25675,6 +25734,13 @@
           return render();
         }
         if (d.act === "gm-off") return garminOff();
+        if (d.act === "gm-auto") {
+          S.garmin.auto = !!t.checked;
+          save();
+          toast(t.checked ? "Läufe gehen ab jetzt automatisch auf die Uhr" : "Automatisch senden ist aus");
+          if (t.checked) gmAutoSend();
+          return;
+        }
         if (d.act === "gm-mfa-x") return garminMfaCancel();
         if (d.act === "prev-ok") {
           const i = +d.i, a = S.strava.acts[d.a], st = s7Steps(dayPlan(i));

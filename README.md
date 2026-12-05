@@ -4,8 +4,9 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 
 ## Stand
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten; Plan, Tests, Rennprognose.
-- **Gerade dran:** v150 gepusht (Coach-Analyse Team/Solo). Auf dem Handy noch nicht bestätigt.
+- **Gerade dran:** v151 gepusht (Team-Analyse ohne Solo-Ziele). Auf dem Handy noch nicht bestätigt.
 - **Fertig:**
+  - 05.12.2026 v151: Team-Stationstag → Solo-Plan-Ziele und Solo-Vorwerte raus, stattdessen `teamRef` = echte Teamzeiten St. Gallen 2026 (`TEAM_ANCHOR`); Vergleichskasten (`s7Prev`) trennt Team/Solo; Coach-Hinweis: Pausen/tiefer Puls im Team normal.
   - 05.12.2026 v150: Coach-Analyse vergleicht Team-Stationseinheiten nur mit Team (similar + `tests.teamStation` aus `S.simres`), Solo nur mit Solo. Vorher: Team-Test mit letztem Solo-Test verglichen.
   - 05.12.2026 v149 live: Analyse-Tab → Stationen am Stationen-Test eindeutig Station/Pause (`splitPhases` nutzt bei `steps.test` die Regel von `testLapTimes`, sonst keine Zuordnung). Vorher fuzzy: Push 2:01 = Pause, WB 5:29 = Pause+WB.
   - 05.12.2026 Datenkorrektur in Supabase (vom User erlaubt): Jimoh `tests.station` zurück auf Ski 3:58, Push 1:56, Pull 3:22, BBJ 3:02 (Rest leer), `tests.at` 2026-11-26, `simres["2026-12-05"]` = Team-Test (hand 8); Jaime Ski 3:57, `tests.at` 2026-12-01. `_t` beider auf jetzt gesetzt. Alter Stand in `plan_state_history`.

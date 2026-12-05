@@ -14679,6 +14679,7 @@
       import { safeMerge, countEntries, stable } from "./src/merge.js";
       import * as review from "./src/review.js";
       import { projectRaceDay, checkStation, checkRun, parseTimeStrict, teamTempo, FRESH_TO_RACE } from "./src/forecast.js";
+      import { TEAM_ANCHOR } from "./src/divisions.js";
       import { analyseSession } from "./src/analyse.js";
       import { sessionDash, compareToPrev, splitPhases, phaseStats, workDash, sourceInfo, dashSections } from "./src/session-dash.js";
       import { reviewAll, keyLine } from "./src/dash-all.js";
@@ -20953,9 +20954,14 @@
       /* Heute, wenn die Einheit abgeschlossen ist: Zusammenfassung, offene Übungen, Woche */
       /* Alles, was der Coach zur fertigen Einheit wissen muss (siehe coach.analysisContext) */
       /* Uhr-Runden (oder, ohne Uhr, die eingetragenen Zeiten) je Plan-Schritt, mit Ziel, Abweichung und Pace */
+      /* Stations-Einheit im Team (Stationen geteilt, mit Partner)? Team und Solo nie miteinander vergleichen. */
+      function stTeamish(q) {
+        return !!q && q.k === "station" && !q.solo && (!!q.joint || /\bteam\b|im team|mit jimoh/i.test(q.t || ""));
+      }
       function s7AnSplits(i, p) {
         const steps = s7Steps(p);
         if (!steps) return null;
+        const team = stTeamish(p);
         const hit = watchSplitsFor(i, steps),
           dk = keyI(i),
           seen = {};
@@ -20966,7 +20972,13 @@
           const km = /^(d+(?:,d+)?)s?km/.exec(s.name),
             o = { step: s.tp + " " + s.name, kind: s.kind, goal: s.goal || null, actual };
           if (s.sub) o.note = s.sub;
-          if (actual != null && s.goal) o.delta = actual - s.goal;
+          // Team: die Plan-Ziele sind Solo-Ziele. Stattdessen echte Teamzeit aus dem Rennen St. Gallen 2026 (Doubles Pro) als Referenz
+          const r = team && !km ? stationIndex(s.name) : -1;
+          if (team) {
+            o.goal = null;
+            if (r >= 0) o.teamRef = TEAM_ANCHOR[r];
+            if (actual != null && r >= 0) o.deltaTeamRef = actual - TEAM_ANCHOR[r];
+          } else if (actual != null && s.goal) o.delta = actual - s.goal;
           if (actual != null && km) o.pace = Math.round(actual / parseFloat(km[1].replace(",", ".")));
           if (hit && hit.hr[k]) o.hr = hit.hr[k];
           return o;
@@ -20997,7 +21009,8 @@
                 status: st(i, j),
                 value: S.val[dk + "|" + j] || "",
               };
-            if (le)
+            // Team-Tag: der letzte Wert dieser Zeile stammt meist vom Solo-Test, kein fairer Vorwert
+            if (le && !stTeamish(p))
               o.prev = { value: le.v, rpe: le.rpe != null ? +le.rpe : null };
             return o;
           });
@@ -21005,7 +21018,7 @@
           a = acts.find((x) => x.laps && x.laps.length) || acts[0] || null,
           similar = [];
         // Team (Stationen geteilt) und Solo nie miteinander vergleichen: Teamzeiten sind viel schneller
-        const teamish = (q) => !!q && q.k === "station" && !q.solo && (!!q.joint || /\bteam\b|im team|mit jimoh/i.test(q.t || "")),
+        const teamish = stTeamish,
           isTeam = teamish(p);
         for (
           let x = i - 1;
@@ -21071,7 +21084,15 @@
             : { lauf: t.lauf || null, station: t.station || null },
           format: isTeam ? "team" : p.k === "station" ? "solo" : undefined,
           ...(isTeam
-            ? { formatNote: "TEAM-Einheit: Stationen mit Partner geteilt. Nur mit früheren Team-Einheiten (similar, tests.teamStation) vergleichen, NIE mit Solo-Stationstests oder Solo-Zeiten." }
+            ? {
+                formatNote:
+                  "TEAM-Einheit (Doubles mit Jimoh): Die Arbeit an den Stationen ist zwischen beiden geteilt, die Zeiten sind Teamzeiten. " +
+                  "Die Solo-Ziele aus dem Plan gelten hier NICHT und wurden entfernt. Referenz pro Station ist splits[].teamRef = echte Teamzeit " +
+                  "im Rennen St. Gallen 2026 (Doubles Pro, Stationen 24:03); im Rennen kommen Ermüdung und Läufe dazu, ein frischer Test darf also schneller sein. " +
+                  "Lange Pausen und tieferer Puls sind beim Teamformat normal (Partner arbeitet, Wechsel), kein Fehler. " +
+                  "Vergleiche nur mit früheren Team-Einheiten (similar, tests.teamStation), NIE mit Solo-Tests, Solo-Zeiten oder Solo-Zielen. " +
+                  "Fehlt ein früherer Team-Test, sag das einmal kurz und bewerte gegen teamRef und Sub-60.",
+              }
             : {}),
         };
       }
@@ -21378,6 +21399,7 @@
         for (let x = i - 1; x >= 0 && x >= i - 180; x--) {
           const q = dayPlan(x);
           if (!q || q.k !== p.k || S.off[keyI(x)] || S.skip[keyI(x)]) continue;
+          if (p.k === "station" && stTeamish(q) !== stTeamish(p)) continue; // Team nie mit Solo vergleichen
           const a = actsOf(x).filter((y) => y.group === group).sort((u, v) => (v.time || 0) - (u.time || 0))[0];
           if (!a) continue;
           const hit = { i: x, act: a, rpe: S.rpe[keyI(x)] != null ? +S.rpe[keyI(x)] : null, same: q.t === p.t };

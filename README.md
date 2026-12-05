@@ -2,6 +2,22 @@
 
 Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Browser und als installierte App auf dem Handy.
 
+## Stand
+- **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten; Plan, Tests, Rennprognose.
+- **Fertig (05.12.2026, v147 live):** Stationen-Test hat eigene Schritte (Station/Pause), Uhr-Runden nur bei eindeutigem Wechsel Station/Pause übernommen; Team-Test zählt als Team-Stationstest (S.simres, fresh, × 1,05) in der Prognose; «Verlauf der Prognose» (S.fcLog) mit Zeitpunkt, alt → neu und Grund; Hundertstel «3:29:86» erkannt.
+- **Offen / nächste Schritte:**
+  1. Auf dem Handy prüfen: App-Version 147, Garmin-Abruf, Team-Test vom 05.12. vollständig (alle 8 Zeiten) und in der Rennprognose sichtbar.
+  2. Vorher bestätigte falsche Zeiten in den Zeilen vom 05.12. von Hand korrigieren.
+  3. Faktor 1,05 (frisch → Rennen) an der ersten vollen Simulation ab 85 % überprüfen.
+  4. Nächster Lauftest: Tag 78 (Di 29.12.).
+- **Entscheidungen & Fallstricke:**
+  - Bei jedem Release `sw.js` (C = "hyrox-vNNN") UND «App-Version NNN» in `index.html` (id="appv") hochzählen.
+  - Push auf `main` = sofort live.
+  - Node fehlt: Tests mit macOS-jsc (`/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc -m`) und Shims für node:test/assert.
+  - Team-Test-Zeiten nie in Solo-Benchmarks schreiben. Am Testtag lieber keine Zuordnung als eine geratene.
+  - Supabase `plan_state` (Spalte data, jsonb) nur mit ausdrücklicher Erlaubnis lesen.
+- **Wichtige Dateien:** `src/testsync.js` (Testübernahme, testLapTimes), `src/forecast.js` (Prognose, FRESH_TO_RACE, checkTeamStation), `src/laps.js` (watchCheck), `index.html` (testsFromDay, testSteps, writeSplits, watchSplitsFor, fcLogStep/fcLogHtml), `docs/RELEASE_CHECKLIST.md`.
+
 ## Status
 - Live: https://baselsub60.vercel.app (Vercel, deployt automatisch bei Push auf `main`).
 - Stand 05.12.2026 (v147): Stationen-Test: Uhr-Runden werden nur übernommen, wenn sie eindeutig Station/Pause abwechseln (15/16 oder 8 Runden), sonst kein Raten. Stoppuhr-Werte mit Hundertsteln («3:29:86») werden erkannt, Gewicht in der Zeile bleibt («202 kg · 1:09»). Frische Teamzeiten dürfen schneller sein als Rennzeiten (untere Grenze × 0,7). Mit den echten Runden vom 05.12. geprüft.

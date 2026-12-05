@@ -18,6 +18,8 @@ test("garmin-exchange: Geheimwort, Schlüsselprüfung, Weitergabe von Garmins An
     r = res(); await handler({ method: "POST", headers: { "x-relay-secret": S }, body: { apiKey: " abc def ghi jkl mno pqr \n" } }, r);
     assert.deepEqual([r.code, r.out.status, r.out.body], [200, 200, "a.b.c"]);
     assert.equal(calls[0].headers.Authorization, "ApiKey abcdefghijklmnopqr");
+    process.env.GARMIN_RELAY_SECRET = S + "\n"; // mit eingefügtem Zeilenumbruch
+    r = res(); await handler({ method: "POST", headers: { "x-relay-secret": S }, body: { apiKey: "abcdefghijklmnopqr" } }, r); assert.equal(r.code, 200);
     process.env.GARMIN_RELAY_SECRET = "";
     r = res(); await handler({ method: "POST", headers: {} }, r); assert.equal(r.code, 503);
   } finally { globalThis.fetch = oldFetch; process.env.GARMIN_RELAY_SECRET = oldEnv ?? ""; }

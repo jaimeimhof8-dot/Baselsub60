@@ -15,9 +15,10 @@ export function same(a, b) {
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "method" });
-  const secret = process.env.GARMIN_RELAY_SECRET || "";
+  // trim: beim Einfügen kommt oft ein Zeilenumbruch mit (openssl … | pbcopy); Supabase schickt den Header ohne
+  const secret = (process.env.GARMIN_RELAY_SECRET || "").trim();
   if (secret.length < 32) return res.status(503).json({ error: "not_configured" });
-  if (!same(req.headers["x-relay-secret"] || "", secret)) return res.status(401).json({ error: "secret" });
+  if (!same(String(req.headers["x-relay-secret"] || "").trim(), secret)) return res.status(401).json({ error: "secret" });
   const k = String((req.body && req.body.apiKey) || "").replace(/\s+/g, "");
   if (!/^[\x21-\x7e]{16,1000}$/.test(k)) return res.status(400).json({ error: "bad_key" });
   let r;

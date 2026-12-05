@@ -22,6 +22,10 @@ export const DRIFT = 3; // s/km zusätzlich pro Lauf ab Lauf 5 (nach den Burpee 
 export const MISMATCH = 0.025; // Abstand der Partner im selben Test, ab dem ein Messfehler vermutet wird
 export const STALE_DAYS = 35; // älter: Spanne breiter, Re-Test fällig
 export const SIM_MIN = 0.85; // erst Simulationen ab dieser Intensität eichen k
+/** Team-Stationstest (Stationen geteilt wie im Rennen, aber volle Pause und kein Laufen dazwischen): im Rennen ist man müder.
+ * Die Teamzeiten zählen darum × FRESH_TO_RACE wie eine Simulation mit 100 %. ANNAHME (05.12.2026), keine Messung:
+ * stimmt sie nicht, zeigt das die erste volle Simulation. */
+export const FRESH_TO_RACE = 1.05;
 
 const lerp = (x, x0, x1, y0, y1) => y0 + (y1 - y0) * Math.min(1, Math.max(0, (x - x0) / (x1 - x0)));
 
@@ -66,6 +70,16 @@ export function checkStation(r, raw) {
   if (!ok(s)) return { ok: false, s: NaN, reason: `«${txt}» ist keine Zeit. Bitte als m:ss eintragen (z. B. ${fmt((lo + hi) / 2)}), nicht als nackte Zahl.` };
   if (s < lo) return { ok: false, s, reason: `${fmt(s)} ist unplausibel schnell für ${STATION_NAMES[r]} (ganze Station, schnellstens ${fmt(lo)}), bitte prüfen. ${r === 0 || r === 4 ? "Wahrscheinlich pro 500 m oder falsche Einheit." : "Wahrscheinlich nur ein Teil der Strecke oder falsche Einheit."}` };
   if (s > hi) return { ok: false, s, reason: `${fmt(s)} ist unplausibel langsam für ${STATION_NAMES[r]} (ganze Station, langsamstens ${fmt(hi)}), bitte prüfen.` };
+  return { ok: true, s };
+}
+/** Teamzeit einer Station prüfen (Grenzen TEAM_BOUNDS, echte Doubles-Teams). @returns wie checkStation */
+export function checkTeamStation(r, raw) {
+  const txt = String(raw == null ? "" : raw).trim();
+  if (!txt) return { ok: false, s: NaN, empty: true };
+  const s = parseTimeStrict(raw), [lo, hi] = TEAM_BOUNDS[r] || [0, Infinity];
+  if (!ok(s)) return { ok: false, s: NaN, reason: `«${txt}» ist keine Zeit. Bitte als m:ss eintragen.` };
+  if (s < lo) return { ok: false, s, reason: `${fmt(s)} ist unplausibel schnell für ${STATION_NAMES[r]} im Team (schnellste Teams ${fmt(lo)}), bitte prüfen.` };
+  if (s > hi) return { ok: false, s, reason: `${fmt(s)} ist unplausibel langsam für ${STATION_NAMES[r]} im Team (langsamste Teams ${fmt(hi)}), bitte prüfen.` };
   return { ok: true, s };
 }
 /** Laufzeit pro km prüfen (2:30 bis 7:00). */
@@ -224,10 +238,10 @@ export function buildForecast({ lauf = [], laufPersons = null, station = [], bas
     if (!sm) return;
     let parts = sm.parts;
     if (Array.isArray(parts) && parts.length === 8) {
-      const cs = parts.map((x, r) => checkStation(r, x));
+      const cs = parts.map((x, r) => (sm.fresh ? checkTeamStation : checkStation)(r, x));
       const bad = cs.findIndex((c) => !c.ok);
-      if (bad >= 0) { issues.push({ kind: "sim", who: "", label: `Simulation ${i + 1}: ${STATION_NAMES[bad]}`, raw: String(parts[bad]), reason: cs[bad].reason || "unplausibel" }); return; }
-      parts = cs.map((c) => c.s);
+      if (bad >= 0) { issues.push({ kind: "sim", who: "", label: `${sm.fresh ? "Team-Stationstest" : "Simulation " + (i + 1)}: ${STATION_NAMES[bad]}`, raw: String(parts[bad]), reason: cs[bad].reason || "unplausibel" }); return; }
+      parts = cs.map((c) => (sm.fresh ? c.s * FRESH_TO_RACE : c.s));
       simsOk.push({ ...sm, parts, stations: sum(parts) });
     } else if (ok(sm.stations) && sm.stations >= sum(STATION_BOUNDS.map((b) => b[0])) && sm.stations <= sum(STATION_BOUNDS.map((b) => b[1]))) simsOk.push(sm);
     else issues.push({ kind: "sim", who: "", label: `Simulation ${i + 1}`, raw: String(sm.stations), reason: "Stationssumme unplausibel, bitte prüfen." });
@@ -291,10 +305,12 @@ export function buildForecast({ lauf = [], laufPersons = null, station = [], bas
   if (missing) warnings.push(`${missing} von 8 Stationen ohne gültigen Benchmark: dafür gilt die Zeit aus dem Rennen von St. Gallen (mit ~).`);
   if (issues.length) warnings.push(`${issues.length} Eingabe${issues.length > 1 ? "n" : ""} unplausibel, bitte prüfen. ${issues.length > 1 ? "Sie fliessen" : "Sie fliesst"} nicht in die Prognose ein.`);
   if (clamped.size) warnings.push(`Modellwert für ${[...clamped].map((r) => STATION_NAMES[r]).join(", ")} lag ausserhalb des Plausiblen und wurde auf die Grenze gesetzt.`);
+  const freshN = simsOk.filter((x) => x.fresh).length;
   const basis = [
     `Laufen: Pacing-Test, Team Ø ${fmt(T)}/km`,
     `Stationen: gültiger Benchmark ${8 - missing} von 8`,
     cal.k != null ? `Simulationen: ${cal.n} eingetragen, k geeicht (${k.toFixed(2).replace(".", ",")})${kr ? ", je Station" : ""}${runCal ? ", Laufen gemessen" : ""}${roxCal ? ", Roxzone gemessen" : ""}` : cal.floor != null ? "Simulation unter 85 %: zeigt nur eine Untergrenze" : "Noch keine Simulation ab 85 %: k ist eine Annahme",
+    ...(freshN ? [`Team-Stationstest: ${freshN} eingetragen, Teamzeiten mit voller Pause × ${String(FRESH_TO_RACE).replace(".", ",")} für die Ermüdung im Rennen (Annahme)`] : []),
   ];
   const parts = [
     { name: "Laufen", source: runCal ? "gemessen (Simulation)" : "gemessen + geschätzt", note: runCal ? "aus Simulation" : `Test 4×1 km gemessen, Ermüdung (+${Math.round(lv.fatigue)} s/km) und Tempoverlust geschätzt` },

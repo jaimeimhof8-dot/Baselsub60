@@ -4420,6 +4420,25 @@
       .rv .rv-how {
         margin-top: var(--s3);
       }
+      .fcl {
+        list-style: none;
+        margin: var(--s2) 0 0;
+        padding: 0;
+      }
+      .fcl-i {
+        padding: var(--s2) 0;
+        border-top: 1px solid var(--line, rgba(127, 127, 127, 0.2));
+      }
+      .fcl-why {
+        margin: 4px 0 0;
+        padding-left: 18px;
+      }
+      .fcl .rv-fast {
+        color: var(--ok);
+      }
+      .fcl .rv-slow {
+        color: var(--danger);
+      }
       .rv .rv-wk-c.rv-green {
         border-bottom-color: var(--ok);
       }
@@ -14659,7 +14678,7 @@
       } from "./src/extras.js";
       import { safeMerge, countEntries, stable } from "./src/merge.js";
       import * as review from "./src/review.js";
-      import { projectRaceDay, checkStation, checkRun, parseTimeStrict, teamTempo } from "./src/forecast.js";
+      import { projectRaceDay, checkStation, checkRun, parseTimeStrict, teamTempo, FRESH_TO_RACE } from "./src/forecast.js";
       import { analyseSession } from "./src/analyse.js";
       import { sessionDash, compareToPrev, splitPhases, phaseStats, workDash, sourceInfo, dashSections } from "./src/session-dash.js";
       import { reviewAll, keyLine } from "./src/dash-all.js";
@@ -14675,6 +14694,9 @@
         applyTests,
         isRunTest,
         isStationTest,
+        isTeamStationTest,
+        teamTestEntry,
+        stationIndex,
       } from "./src/testsync.js";
       import {
         openItems,
@@ -14839,10 +14861,53 @@
       /* Prognose beobachten: ändert sich die Gesamtzeit (neue Testwerte, Splits, Simulationen), kommt eine Meldung mit alt → neu.
          Entprellt, damit Tippen nicht jede Ziffer meldet. */
       let fcPrognoseTimer = 0;
+      /* Verlauf der Prognose (S.fcLog): bei jeder Änderung ein Eintrag {at, old, t, run, st, rox, why[]}.
+         why = was sich an den Eingaben geändert hat (Vergleich mit S.fcIn, dem Stand beim letzten Eintrag). */
+      const FCLOG_MAX = 300;
+      function fcInputs() {
+        const me = myTests(), pa = partnerTests(), z = (a, n) => Array.from({ length: n }, (_, x) => String((a || [])[x] || "").trim());
+        const sims = {};
+        for (const [d, v] of Object.entries(S.simres || {})) if (simOk(v)) sims[d] = { f: !!v.fresh, i: v.i, st: v.st.slice(), run: v.run || "", rox: v.rox || "" };
+        return { me: { st: z(me.station, 8), l: z(me.lauf, 4) }, pa: { st: z(pa.station, 8), l: z(pa.lauf, 4) }, sims, div: S.division || "" };
+      }
+      function fcWhy(a, b) {
+        if (!a) return ["Erster Eintrag im Verlauf"];
+        const out = [], show = (v) => v || "leer";
+        for (const [w, who] of [["me", ME], ["pa", PARTNER]]) {
+          b[w].st.forEach((v, r) => v !== a[w].st[r] && out.push(`${review.STATIONS[r]} ${who}: ${show(a[w].st[r])} → ${show(v)}`));
+          const lc = b[w].l.map((v, x) => (v !== a[w].l[x] ? x : -1)).filter((x) => x >= 0);
+          if (lc.length) out.push(`Lauf-Test ${who}: ${a[w].l.map(show).join(" ")} → ${b[w].l.map(show).join(" ")}`);
+        }
+        const nm = (d, v) => `${v.f ? "Team-Stationstest" : "Simulation"} ${d.split("-").reverse().join(".")}`;
+        for (const [d, v] of Object.entries(b.sims)) {
+          const o = a.sims[d];
+          if (!o) out.push(`${nm(d, v)} eingetragen (Stationen ${mmss(simTotal(v))})`);
+          else if (o.st.join() !== v.st.join() || o.i !== v.i || o.run !== v.run || o.rox !== v.rox) out.push(`${nm(d, v)} geändert (Stationen ${mmss(simTotal(o))} → ${mmss(simTotal(v))})`);
+        }
+        for (const [d, v] of Object.entries(a.sims)) if (!b.sims[d]) out.push(`${nm(d, v)} entfernt`);
+        if (a.div !== b.div) out.push(`Kategorie: ${show(a.div)} → ${show(b.div)}`);
+        // Keine Eingabe geändert: dann hat das Alter der Tests (Spanne, Gewicht der Simulationen) oder das Rechenmodell die Zahl bewegt
+        if (!out.length) out.push("Keine neue Eingabe: Alter der Tests/Simulationen oder neue App-Version");
+        return out;
+      }
+      function fcLogStep(fc) {
+        const t = Math.round(fc.total), log = (S.fcLog = S.fcLog || []), last = log[log.length - 1];
+        if (last && Math.abs(t - last.t) < 1) return false;
+        const cur = fcInputs();
+        log.push({ at: new Date().toISOString(), old: last ? last.t : null, t, run: Math.round(fc.run), st: Math.round(fc.st), rox: Math.round(fc.rox), why: fcWhy(S.fcIn, cur) });
+        if (log.length > FCLOG_MAX) log.splice(0, log.length - FCLOG_MAX);
+        S.fcIn = cur;
+        return true;
+      }
       function fcAnnounce() {
         try {
           const fc = rvForecast();
           if (!fc || !fc.total) return;
+          if (fcLogStep(fc)) {
+            S._t = Date.now();
+            saveLocal();
+            queuePush();
+          }
           const t = Math.round(fc.total),
             old = +lsGet("hx:fc-last");
           if (old && Math.abs(t - old) >= 1) {
@@ -15094,12 +15159,28 @@
           p,
           p.i.map((_, j) => S.val[dk + "|" + j]),
         );
-        const n = applyTests(S.tests, myCol(), found, { onlyEmpty });
+        let n = applyTests(S.tests, myCol(), found, { onlyEmpty });
+        // Team-Test: Teamzeiten (Stationen geteilt) zählen wie eine Simulation, nicht als Solo-Werte im Profil
+        if (found && found.team) {
+          const iso = isoI(i), old = S.simres && S.simres[iso], te = teamTestEntry(found);
+          if (old && (old.off || old.src !== "test")) {
+            // von Hand gelöscht oder eine eigene Simulation an diesem Tag: nicht überschreiben
+          } else if (te.entry) {
+            if (!old || old.st.join() !== te.entry.st.join()) {
+              S.simres = S.simres || {};
+              S.simres[iso] = te.entry;
+              n++;
+            }
+          } else if (!onlyEmpty && te.missing.length && !testToast["miss" + i]) {
+            testToast["miss" + i] = 1;
+            toast(`Team-Test: noch ${te.missing.length} von 8 Zeiten offen (${te.missing.join(", ")}). Sobald alle da sind, zählt er in der Prognose.`);
+          }
+        }
         if (found && found.rejected && found.rejected.length && !testToast["rej" + i]) {
           testToast["rej" + i] = 1;
           toast("Nicht übernommen, unplausibel: " + found.rejected.map((x) => `${x.label} ${x.raw}`).join(", ") + ". Bitte prüfen.", true);
         }
-        if (n) S.tests.at = isoD(NOW);
+        if (n && found && !found.team) S.tests.at = isoD(NOW);
         return n;
       }
       let testToast = {}; // pro Tag nur einmal melden
@@ -16295,6 +16376,9 @@
         } else {
           PP = partnerProfile((data || [])[0]);
           ppState = "ok";
+          // Neue Testwerte des Partners bewegen die Prognose: im Verlauf festhalten
+          clearTimeout(fcPrognoseTimer);
+          fcPrognoseTimer = setTimeout(fcAnnounce, 1500);
         }
         if (view === "profile" || view === "today") render();
       }
@@ -17540,6 +17624,7 @@
             .filter(([d, v]) => simOk(v) && d !== skipSim)
             .sort(([a], [b]) => (a < b ? -1 : 1))
             .map(([d, v]) => ({
+              fresh: !!v.fresh,
               intensity: v.i,
               stations: simTotal(v),
               parts: v.st,
@@ -17552,6 +17637,20 @@
         });
       }
       /* Rennprognose-Karte (Wochenrückblick): eine Zahl mit Spanne, in Rennsprache erklärt */
+      /* Verlauf der Prognose: wann sie sich geändert hat, um wie viel und warum (neueste zuerst) */
+      function fcLogHtml() {
+        const log = (S.fcLog || []).slice().reverse();
+        if (!log.length) return "";
+        const sg = (d) => (d < 0 ? "−" : "+") + mmss(Math.abs(d)),
+          when = (iso) => { const d = new Date(iso); return `${fmt(d)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; },
+          part = (e, f, n) => { const prev = log[log.indexOf(e) + 1]; return prev && prev[f] != null && e[f] != null && Math.abs(e[f] - prev[f]) >= 1 ? `${n} ${sg(e[f] - prev[f])}` : ""; };
+        const rows = log.map((e) => {
+          const d = e.old != null ? e.t - e.old : null,
+            parts = [part(e, "run", "Laufen"), part(e, "st", "Stationen"), part(e, "rox", "Roxzone")].filter(Boolean).join(", ");
+          return `<li class="fcl-i"><div class="row between"><span>${esc(when(e.at))}</span><span>${e.old != null ? `${mmss(e.old)} → <b>${mmss(e.t)}</b> <b class="${d < 0 ? "rv-fast" : "rv-slow"}">${sg(d)}</b>` : `<b>${mmss(e.t)}</b>`}</span></div>${parts ? `<div class="sub">${esc(parts)}</div>` : ""}<ul class="sub fcl-why">${(e.why || []).map((w) => `<li>${esc(w)}</li>`).join("")}</ul></li>`;
+        });
+        return `<details class="rv-how"><summary>Verlauf der Prognose (${log.length} Änderung${log.length > 1 ? "en" : ""})</summary><p class="sub mt-2">Jede Änderung der Rennprognose mit Zeitpunkt und Grund, die neueste oben.</p><ul class="fcl">${rows.join("")}</ul></details>`;
+      }
       function forecastCard(cur) {
         const fc = rvForecast(),
           weeksLeft = Math.max(1, (LAST - Math.max(0, TODAY)) / 7);
@@ -17617,7 +17716,7 @@
           .sort();
         h += `<details class="rv-how"><summary>Simulation eintragen${sims.length ? ` (${sims.length})` : ""}</summary>`;
         if (sims.length)
-          h += `<ul class="sub" style="margin:var(--s2) 0 0;padding-left:18px">${sims.map(([d, v]) => `<li>${esc(d)} · ${Math.round(v.i * 100)} % · Stationen ${mmss(simTotal(v))} <button class="btn sm ghost" data-act="sim-del" data-k="${esc(d)}" aria-label="Simulation vom ${esc(d)} löschen">✕</button></li>`).join("")}</ul>`;
+          h += `<ul class="sub" style="margin:var(--s2) 0 0;padding-left:18px">${sims.map(([d, v]) => `<li>${esc(d)} · ${v.fresh ? "Team-Stationstest" : Math.round(v.i * 100) + " %"} · Stationen ${mmss(simTotal(v))}${v.fresh ? ` (im Rennen × ${String(FRESH_TO_RACE).replace(".", ",")})` : ""} <button class="btn sm ghost" data-act="sim-del" data-k="${esc(d)}" aria-label="Simulation vom ${esc(d)} löschen">✕</button></li>`).join("")}</ul>`;
         h += `<p class="sub mt-2">Teamzeit pro Station aus einer vollen Simulation. Ab 85 % Intensität eicht sie die Prognose, darunter zeigt sie nur eine Untergrenze.</p>
     <div class="sim-f"><label>Datum <input type="date" id="sim-d" value="${isoD(NOW)}"></label>
     <label>Intensität <select id="sim-i">${[70, 80, 85, 90, 95, 100].map((x) => `<option value="${x}"${x === 85 ? " selected" : ""}>${x} %</option>`).join("")}</select></label>
@@ -17634,6 +17733,7 @@
           });
         if (pts.filter((p) => p.value != null).length >= 2)
           h += `<div class="cap rv-gap">Prognose pro Woche</div>${dash.lineChart(pts, { label: "Rennprognose", fmt: (v) => mmss(v * 60), height: 110 })}`;
+        h += fcLogHtml();
         return h + `</div>`;
       }
       function vDashboard(legacy) {
@@ -23063,7 +23163,22 @@
               goal: 0,
             });
         });
-        return rounds ? steps : null;
+        if (rounds) return steps;
+        return isStationTest(p) ? testSteps(p) : null;
+      }
+      /* Stationen-Test (Benchmark, Re-Test, Team-Test): eine Zeile je Station, dazwischen volle Erholung ohne feste Dauer.
+         Damit lassen sich Uhr-Runden und Stoppuhr den acht Stationen zuordnen. Pausen (skipVal) landen nicht in den Zeilen. */
+      function testSteps(p) {
+        const out = [];
+        p.i.forEach((t0, j) => {
+          const t = String(t0).replace(/\s+/g, " ").trim(), r = stationIndex(t);
+          if (r < 0) return;
+          const ziel = /Ziel (\d+:\d\d)/.exec(t),
+            name = t.replace(/\s*\(.*\)\s*$/, "").replace(/\s*@.*$/, "");
+          if (out.length) out.push({ j: out[out.length - 1].j, kind: "rest", tp: "Pause", name: "Erholen", sub: "volle Erholung", goal: 0, skipVal: true });
+          out.push({ j, kind: "station", tp: "Station", name, sub: "", goal: ziel ? parseT(ziel[1]) : review.RACE_MODEL.stations[r] });
+        });
+        return out.length >= 2 ? out : null;
       }
       function s7SpRules(p) {
         const all = (p.i || []).join(" | "),
@@ -23268,7 +23383,7 @@
       /* Split-Zeiten je Planzeile als «0:41 · 4:03 · 3:00» in S.val schreiben. onlyEmpty: vorhandene Eingaben nie überschreiben. */
       function writeSplits(dk, steps, done, onlyEmpty) {
         const by = {};
-        steps.forEach((s, k) => (by[s.j] = by[s.j] || []).push(done[k]));
+        steps.forEach((s, k) => !s.skipVal && (by[s.j] = by[s.j] || []).push(done[k]));
         let n = 0;
         for (const [j, arr] of Object.entries(by)) {
           const id = dk + "|" + j;
@@ -23281,6 +23396,11 @@
           const old = String(S.val[id] || "").split(" · ").map((x) => x.trim());
           S.val[id] = arr.map((x, q) => (x != null ? mmss(x) : old[q] && old[q] !== "–" && arr.length === old.length ? old[q] : "–")).join(" · ");
           n++;
+        }
+        // Testtag (Benchmark, Re-Test, Team-Test): Uhr- und Stoppuhrzeiten gleich in Tests bzw. Prognose übernehmen
+        if (n) {
+          const [y, mo, d] = dk.split("-").map(Number), di = idxFromDate(new Date(y, mo - 1, d)), pd = dayPlan(di);
+          if (isStationTest(pd) && testsFromDay(di, false)) toast(isTeamStationTest(pd) ? "Team-Test übernommen – die Prognose ist angepasst" : "Stationszeiten in Tests & Benchmarks übernommen");
         }
         return n;
       }
@@ -24609,7 +24729,8 @@
           return render();
         }
         if (d.act === "sim-del") {
-          if (S.simres) delete S.simres[d.k];
+          if (S.simres && S.simres[d.k] && S.simres[d.k].src === "test") S.simres[d.k] = { off: true, src: "test" }; // sonst trägt der Testtag ihn wieder ein
+          else if (S.simres) delete S.simres[d.k];
           save();
           return render();
         }
@@ -25934,7 +26055,7 @@
           const di = idxOfIso(d.v2.split("|")[0]);
           if (testsFromDay(di, false) && !testToast[di]) {
             testToast[di] = 1;
-            toast("Wird automatisch in Tests & Benchmarks übernommen");
+            toast(isTeamStationTest(dayPlan(di)) ? "Team-Test vollständig – zählt jetzt in der Prognose" : "Wird automatisch in Tests & Benchmarks übernommen");
           }
         } else if (
           t.readOnly ||

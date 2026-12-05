@@ -247,3 +247,15 @@ test("Team-Tempo T: der langsamere Partner zählt, unplausible Werte nicht, eine
   assert.equal(teamTempo(["3:52", "13"], []), t("3:52"));
   assert.ok(Number.isNaN(teamTempo([], undefined)));
 });
+
+test("Team-Stationstest (fresh) zählt × FRESH_TO_RACE wie eine Simulation", async () => {
+  const { buildForecast, FRESH_TO_RACE } = await import("../src/forecast.js");
+  const station = [[230, 235], [150, 155], [180, 185], [170, 175], [235, 240], [90, 95], [170, 175], [240, 245]];
+  const parts = ["3:40", "2:30", "3:00", "2:40", "3:45", "1:35", "2:50", "3:55"];
+  const base = { lauf: ["3:56", "3:58", "3:57", "3:59"], station };
+  const fresh = buildForecast({ ...base, sims: [{ intensity: 1, fresh: true, parts, stations: 0 }] });
+  const sim = buildForecast({ ...base, sims: [{ intensity: 1, parts, stations: 0 }] });
+  assert.ok(fresh.calibrated);
+  assert.ok(Math.abs(fresh.st - sim.st * FRESH_TO_RACE) < 2);
+  assert.ok(fresh.basis.some((b) => /Team-Stationstest/.test(b)));
+});

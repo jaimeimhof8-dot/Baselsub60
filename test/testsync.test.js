@@ -67,3 +67,22 @@ test("Einheit «357»: Speichern und Prognose lesen dieselbe Zeit (3:57), nicht 
   assert.equal(parseTimeStrict("357"), 237);
   assert.equal(parseT("357"), 357, "alt: parseT liest 357 s – darf für Stationszeiten nicht mehr benutzt werden");
 });
+
+// Re-Test im Team (05.12.2026): Stationen geteilt wie im Rennen → Teamzeiten, keine Solo-Werte
+const teamTest = { t: "Stationen-Re-Test (im Team mit Jimoh)", k: "station", joint: true, i: ["SkiErg 1000 m @ 1:49/500 m (Ziel 3:38)", "Sled Push 50 m mit 200 kg (150 kg Platten, Ziel 2:45)", "Sled Pull 50 m mit 155 kg (105 kg Platten, Ziel 3:15)", "Burpee Broad Jumps 80 m (Ziel 2:57)", "RowErg 1000 m @ 1:50/500 m (Ziel 3:40)", "Farmers Carry 200 m mit 2×32 kg (Ziel 1:40)", "Sandbag Lunges 100 m mit 30 kg (Ziel 3:10)", "Wall Balls 100 mit 9 kg auf 3 m (Ziel 4:40)"] };
+
+test("Team-Test: Teamzeiten statt Solo-Werte, Uhr-Splits je Zeile addiert", async () => {
+  const { isTeamStationTest, teamTestEntry } = await import("../src/testsync.js");
+  assert.ok(isTeamStationTest(teamTest));
+  assert.ok(!isTeamStationTest(bench));
+  const f = extractTests(teamTest, ["3:40", "1:20 · 1:10", "2:40", "2:20", "3:45", "1:35", "2:50", "3:55"]);
+  assert.equal(f.station, undefined);
+  assert.equal(f.team[1], "2:30");
+  const e = teamTestEntry(f).entry;
+  assert.equal(e.st.length, 8);
+  assert.ok(e.fresh && e.i === 1 && e.src === "test");
+  // Unvollständig: kein Eintrag, fehlende Stationen benannt
+  const part = teamTestEntry(extractTests(teamTest, ["3:40", "", "", "", "", "", "", ""]));
+  assert.equal(part.entry, null);
+  assert.equal(part.missing.length, 7);
+});

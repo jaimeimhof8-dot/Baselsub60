@@ -39,7 +39,7 @@ const CORS = {
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
-const fail = (code: string, status = 0) => Object.assign(new Error(code), { code, status });
+const fail = (code: string, status = 0, detail = "") => Object.assign(new Error(code), { code, status, detail });
 
 // Header wie die Garmin-Connect-App für Android (wie python-garminconnect 0.3.x)
 const NATIVE = {
@@ -84,13 +84,15 @@ function jwtClaims(t: string): Record<string, unknown> {
 async function exchange(tok: Tok): Promise<Tok> {
   let r: Response;
   try { r = await fetch(PAPI + PAK_TOKEN, { method: "POST", headers: { Accept: "*/*", Authorization: "ApiKey " + tok.apiKey } }); }
-  catch (_) { throw fail("garmin_down"); }
-  if (r.status === 400 || r.status === 401 || r.status === 403) throw fail("relogin", r.status);
+  catch (e) { throw fail("garmin_down", 0, "pak-fetch: " + String(e).slice(0, 200)); }
+  const ct = r.headers.get("content-type") || "";
+  if (r.status === 400 || r.status === 401 || r.status === 403) throw fail("relogin", r.status, "pak " + r.status + " " + ct);
   if (r.status === 429) throw fail("rate", 429);
-  if (!r.ok) throw fail("garmin_down", r.status);
+  if (!r.ok) throw fail("garmin_down", r.status, "pak " + r.status + " " + ct + " " + (await r.text().catch(() => "")).slice(0, 200));
   const access = (await r.text()).trim();
   const exp = +(jwtClaims(access).exp ?? 0) * 1000;
-  if (!access || !exp) throw fail("garmin_down");
+  // Nur Form, nie den Inhalt protokollieren (der Zugang ist geheim)
+  if (!access || !exp) throw fail("garmin_down", r.status, `pak-body ${ct} len=${access.length} jwt=${access.split(".").length === 3} start=${access.slice(0, 1)}`);
   return { ...tok, access, exp };
 }
 async function refresh(tok: Tok): Promise<Tok> {
@@ -178,7 +180,7 @@ async function store(db: Admin, uid: string, tok: Tok, lastError: string | null 
     access_exp: new Date(tok.exp).toISOString(), refresh_exp: tok.rexp ? new Date(tok.rexp).toISOString() : null,
     last_error: lastError, updated_at: new Date().toISOString(),
   });
-  if (error) throw fail("db");
+  if (error) throw fail("db", 0, String(error.message || error.code).slice(0, 200));
 }
 
 const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -415,6 +417,8 @@ Deno.serve(async (req) => {
     return json({ error: "bad_request" }, 400);
   } catch (e) {
     const code = (e as { code?: string }).code || "garmin_down";
+    const x = e as { status?: number; detail?: string };
+    console.error("garmin fehler", JSON.stringify({ action: body?.action, code, status: x.status || 0, detail: x.detail || String(e).slice(0, 200) }));
     return json({ error: code }, code === "relogin" ? 401 : code === "rate" ? 429 : code === "not_allowed" ? 403 : 502);
   }
 });

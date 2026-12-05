@@ -21,6 +21,16 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
   2. Nach der nächsten Einheit: Runden, Zeitreihe und Pulszonen über die Personal API prüfen. Training Readiness ist «leer».
   3. Jimoh auf Schlüssel umstellen. Sein alter Login bleibt dabei automatisch als Sende-Zugang (`withKey`). `garmin-login/` darum **nicht** abbauen, er wird fürs Senden gebraucht.
   4. Auf beiden Handys die neue Version bestätigen (App einmal ganz schliessen).
+  5. Bei v158 im Garmin-Kalender prüfen: jeder Lauf genau einmal drin.
+- **Später verbessern (Durchsicht 05.12., Reihenfolge = Wichtigkeit):**
+  1. Stumme Fehler: 33 leere `catch {}` in `index.html`. Mindestens bei Backup/Import und Garmin/Strava einen Hinweis zeigen (sonst unbemerkter Datenverlust).
+  2. Uhr-Senden Restfälle: zwei Geräte senden denselben Tag, bevor sie sich abgleichen → evtl. doppelt; 403 beim Löschen schaltet Senden ab.
+  3. 14 Browser-Fenster (`confirm()`/`alert()`) durch ein eigenes Fenster im App-Stil ersetzen (in der iPhone-App anders und passt nicht zum Design).
+  4. 15 Knöpfe unter 44 px (`min-height` 28–40 px) vergrössern: Daumen trifft schlecht.
+  5. Drei Analyse-Ansichten (`analysis`, `analysisc`, `analysisv`) auf eine reduzieren.
+  6. Design-Werte vereinheitlichen: 35 Schriftgrössen, 59 feste Farben, 105 `!important` → Tokens (Plan in `docs/BESTANDSAUFNAHME.md`, Abschnitt 4).
+  7. Kleinigkeit: «1 Schritt» oben rechts bei einfachen Läufen weglassen.
+  _Erledigt: Version von Hand hochzählen wird jetzt von `test/sw.test.js` geprüft (läuft seit dem reparierten Test-Werkzeug)._
 - **Entscheidungen & Fallstricke:**
   - Vom User entschieden (05.12.): Schlüssel (Personal API) für die Daten, alter Login nur fürs Senden auf die Uhr. Der alte Login liegt verschlüsselt als `tok.send` im selben `garmin_tokens`-Eintrag, und der Cron `refresh-all` erneuert ihn mit.
   - Server zuerst, App danach: Die neue App mit dem alten Server würde den Schlüssel durch den alten Login ersetzen.

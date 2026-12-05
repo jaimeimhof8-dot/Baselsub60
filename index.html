@@ -14584,7 +14584,7 @@
       </nav>
       <div id="acct"></div>
       <!-- App-Version (gleich wie der Cache-Name in sw.js): zeigt, ob das Gerät die neueste Version ausführt -->
-      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 149</p>
+      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 152</p>
     </div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -14713,7 +14713,8 @@
       import { lockReason, canDrop, shelfStart } from "./src/shelf.js";
       import { fmtLine, lineSlots } from "./src/workout-fmt.js";
       import { normTime } from "./src/timeinput.js";
-      import { repSummary, watchCheck, alignFuzzy } from "./src/laps.js";
+      import { repSummary, watchCheck, alignFuzzy, segmentRuns } from "./src/laps.js";
+      import { intervalOf, raiseProposal, shiftDays, judgeSession } from "./src/tempo.js";
       import { alignLaps } from "./src/align.js";
       import { simSteps } from "./src/simsteps.js";
       import { lauftagSteps, alignLauf } from "./src/lauftag.js";
@@ -14819,6 +14820,7 @@
         wrow: {}, // Zeile → Wert, den die App selbst geschrieben hat (Uhr-Runden, Teamzeit vom Partner); alles andere gilt als von Hand
         off: {},
         simres: {},
+        tempo: null, // Intervall-Tempos nach Lauftest (src/tempo.js): {test, delta, at, days: [{src, old}], verdict?}
         tests: {
           lauf: { j: ["", "", "", ""], m: ["", "", "", ""] },
           station: {},
@@ -15164,7 +15166,7 @@
           p,
           p.i.map((_, j) => S.val[dk + "|" + j]),
         );
-        let n = applyTests(S.tests, myCol(), found, { onlyEmpty });
+        let n = applyTests(S.tests, myCol(), found, { onlyEmpty, day: isRunTest(p) ? isoI(i) : null });
         // Team-Test: Teamzeiten (Stationen geteilt) zählen wie eine Simulation, nicht als Solo-Werte im Profil
         if (found && found.team) {
           const iso = isoI(i), old = S.simres && S.simres[iso];
@@ -15315,13 +15317,94 @@
           dismissed: S.dismiss,
           sore: soreAt,
           extra: (i) => S.extra[keyI(i)],
-        });
+        }).concat(tempoSuggestions());
       }
       function applySug(s) {
         if (s.type === "swap") swapDays(s.day, s.to);
         else if (s.type === "easy") setE(s.day, { easy: 1 });
         else if (s.type === "alt") setE(s.day, { inj: "alt" });
+        else if (s.type === "tempo-up") tempoUp(s);
+        else if (s.type === "tempo-back") tempoBack();
         S.dismiss[s.id] = 1;
+      }
+
+      /* ---------- Intervall-Tempos nach Lauftest (src/tempo.js) ----------
+   Nach einem Lauftest: Karte «Intervalle X s/km schneller», wenn beide schneller als die Vorgabe waren (höchstens 3 s/km,
+   langsamerer Partner zählt). Gilt bis und mit dem nächsten Lauftest. Danach wird die erste Einheit mit neuen Tempos geprüft
+   (RPE, Ø-Pace, Puls); zu hart → Karte «zurück auf die alten Tempos». Jeder tippt auf seinem Gerät selbst. */
+      const isDoneI = (i) => { const st = dayStatus(i); return (st.n > 0 && st.done > 0) || S.rpe[keyI(i)] != null; };
+      const idxOfSrc = (src) => { for (let i = 0; i <= LAST; i++) if (srcOf(i) === src) return i; return src; };
+      /** Ø-Puls der Intervall-Wiederholungen aus den Uhr-Runden, sonst null */
+      function workHr(i, line) {
+        for (const a of actsOf(i)) {
+          const segs = a.laps ? segmentRuns(a.laps, line) : null;
+          const h = (segs || []).filter((x) => x.hr);
+          if (h.length) return Math.round(h.reduce((x, y) => x + y.hr * y.t, 0) / h.reduce((x, y) => x + y.t, 0));
+        }
+        return null;
+      }
+      function tempoUp(s) {
+        S.tempo = { test: s.test, delta: s.delta, at: new Date().toISOString(), days: s.shift.map((d) => ({ src: d.src, old: S.edit[d.src] ? JSON.parse(JSON.stringify(S.edit[d.src])) : null })) };
+        for (const d of s.shift) { const p = ownPlan(d.src); S.edit[d.src] = { t: p.t, k: p.k, i: d.lines, n: p.n || "" }; }
+      }
+      function tempoBack() {
+        if (!S.tempo) return;
+        for (const d of S.tempo.days) {
+          const i = idxOfSrc(d.src);
+          if (i < TODAY || isDoneI(i)) continue; // Vergangenes bleibt, wie es gelaufen ist
+          if (d.old) S.edit[d.src] = d.old; else delete S.edit[d.src];
+        }
+        S.tempo = Object.assign({}, S.tempo, { verdict: "back" });
+      }
+      function tempoSuggestions() {
+        const out = [], rec = S.tempo;
+        const add = (x) => { if (!S.dismiss[x.id]) out.push(x); };
+        // 1) Erste erledigte Einheit mit neuen Tempos prüfen
+        if (rec && !rec.verdict) {
+          const srcs = new Set(rec.days.map((d) => d.src));
+          for (let i = 0; i <= Math.min(TODAY, LAST); i++) {
+            if (!srcs.has(srcOf(i)) || !isDoneI(i)) continue;
+            const p = dayPlan(i), j = p ? p.i.findIndex((l) => intervalOf(l)) : -1;
+            if (j < 0) continue;
+            const r = judgeSession({ line: p.i[j], val: S.val[keyI(i) + "|" + j], rpe: S.rpe[keyI(i)], hr: workHr(i, p.i[j]) });
+            if (!r) break; // noch keine RPE/Zeiten: warten
+            if (r.verdict === "back")
+              add({ id: `tempo-back:${rec.test}`, type: "tempo-back", day: i, title: "Neue Tempos zu hart – zurück?",
+                why: `${p.t}: ${r.why}. Vorschlag: die kommenden Intervalle wieder auf die alten Tempos (${rec.delta} s/km langsamer). Am nächsten Lauftest wird neu entschieden.` });
+            else
+              add({ id: `tempo-ok:${rec.test}`, type: "info", day: i, title: "Neue Tempos passen",
+                why: `${p.t}: ${r.why}. Die schnelleren Intervalle bleiben bis zum nächsten Lauftest.` });
+            break;
+          }
+        }
+        // 2) Vorschlag nach dem letzten Lauftest (bis 14 Tage zurück)
+        let t = null;
+        for (let i = Math.min(TODAY, LAST); i >= Math.max(0, TODAY - 14); i--) if (isRunTest(dayPlan(i))) { t = i; break; }
+        if (t == null) return out;
+        const tiso = isoI(t);
+        if (rec && rec.test >= tiso) return out;
+        const tp = dayPlan(t), j = tp.i.findIndex((l) => /4\s*[×x]\s*1\s*km/i.test(l)), iv = j >= 0 ? intervalOf(tp.i[j]) : null;
+        if (!iv) return out;
+        const mine = myTests(), theirs = PP ? PP.tests : null;
+        const pr = raiseProposal({ target: iv.pace, me: mine.lauf, meAt: mine.laufAt, partner: theirs && theirs.lauf, partnerAt: theirs ? theirs.laufAt : "", testIso: tiso, partnerName: PARTNER });
+        if (!pr) return out;
+        const when = shortDay(t);
+        if (pr.wait) return add({ id: `tempo-wait:${tiso}`, type: "info", day: t, title: "Lauftest: Tempos noch offen", why: pr.wait }), out;
+        if (pr.none) return add({ id: `tempo-none:${tiso}`, type: "info", day: t, title: "Lauftest: Tempos bleiben", why: pr.none }), out;
+        let end = LAST;
+        for (let i = t + 1; i <= LAST; i++) if (isRunTest(dayPlan(i))) { end = i; break; }
+        const days = [];
+        for (let i = Math.max(TODAY, t + 1); i <= end; i++) {
+          const src = srcOf(i), p = ownPlan(src);
+          if (p && !isDoneI(i) && !S.sched[i]?.inj) days.push({ src, k: p.k, i: p.i });
+        }
+        const shift = shiftDays(days, pr.delta);
+        if (!shift.length) return out;
+        const ex = shift.slice(0, 3).map((d) => { const a = d.old.find((l, x) => l !== d.lines[x]), iv0 = intervalOf(a), iv1 = intervalOf(d.lines[d.old.indexOf(a)]); return `${shortDay(idxOfSrc(d.src))} ${mmss(iv0.pace)} → ${mmss(iv1.pace)}`; });
+        add({ id: `tempo-up:${tiso}`, type: "tempo-up", day: idxOfSrc(shift[0].src), test: tiso, delta: pr.delta, shift,
+          title: `Intervalle ${pr.delta} s/km schneller`,
+          why: `Lauftest ${when}: du Ø ${mmss(pr.me)}/km, ${PARTNER} Ø ${mmss(pr.partner)}/km, Vorgabe ${mmss(iv.pace)}/km. ${shift.length} Lauftage bis zum nächsten Lauftest, z. B. ${ex.join(", ")}. Zone 2 und 4:05 bleiben. Die erste Einheit danach wird geprüft.` });
+        return out;
       }
 
       /* ---------- Bausteine ---------- */
@@ -16115,7 +16198,7 @@
           const act =
             s.type === "info"
               ? `<button class="btn sm" data-sug-no="${esc(s.id)}">Verstanden</button><span></span>`
-              : `<button class="btn primary sm" data-sug="${esc(s.id)}">${s.type === "swap" ? "Verschieben" : s.type === "easy" ? "Entlasten" : "Übernehmen"}</button><button class="btn sm" data-sug-no="${esc(s.id)}">Ignorieren</button>`;
+              : `<button class="btn primary sm" data-sug="${esc(s.id)}">${s.type === "swap" ? "Verschieben" : s.type === "easy" ? "Entlasten" : s.type === "tempo-back" ? "Alte Tempos" : "Übernehmen"}</button><button class="btn sm" data-sug-no="${esc(s.id)}">Ignorieren</button>`;
           const where =
             s.to != null
               ? `<div class="sub">${shortDay(s.day)} → ${shortDay(s.to)}</div>`
@@ -26186,6 +26269,7 @@
           if (w !== myCol()) return;
           S.tests.lauf[w][+r] = t.value;
           S.tests.at = isoD(NOW);
+          S.tests.lauf_at = Object.assign({}, S.tests.lauf_at, { [w]: isoD(NOW) }); // Hand vor Uhr (src/testsync.js applyTests)
           redo = true;
         } else if (d.s) {
           const [r, w] = d.s.split("|");

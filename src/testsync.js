@@ -73,14 +73,20 @@ export function extractTests(day, vals) {
  * onlyEmpty: nur leere Felder füllen (z. B. bei Übernahme von Garmin/Strava, Handeinträge haben Vorrang).
  * @returns Anzahl geänderter Felder
  */
-export function applyTests(tests, col, found, { onlyEmpty = false } = {}) {
+export function applyTests(tests, col, found, { onlyEmpty = false, day = null } = {}) {
   if (!found) return 0;
   let n = 0;
-  const put = (get, set, v) => { const old = String(get() || "").trim(); if (v && old !== v && !(onlyEmpty && old)) { set(v); n++; } };
+  const put = (get, set, v, keep = onlyEmpty) => { const old = String(get() || "").trim(); if (v && old !== v && !(keep && old)) { set(v); n++; } };
   if (found.lauf) {
     tests.lauf = tests.lauf || {};
     const L = tests.lauf[col] || (tests.lauf[col] = ["", "", "", ""]);
-    found.lauf.forEach((v, x) => put(() => L[x], (y) => (L[x] = y), v));
+    // Lauftest-Tag (day = «JJJJ-MM-TT»): Zeiten eines neueren Tests ersetzen ältere, auch wenn sie von der Uhr kommen.
+    // tests.lauf_at[col] = Tag, an dem die Werte gelaufen wurden (ohne Eintrag: älter als jeder Testtag).
+    const at = (tests.lauf_at && tests.lauf_at[col]) || "", newer = !!day && day > at;
+    if (!(day && day < at)) { // älterer Testtag: neuere Werte bleiben
+      found.lauf.forEach((v, x) => put(() => L[x], (y) => (L[x] = y), v, onlyEmpty && !newer));
+      if (newer && found.lauf.some(Boolean)) { tests.lauf_at = tests.lauf_at || {}; tests.lauf_at[col] = day; n++; }
+    }
   }
   if (found.station) {
     tests.station = tests.station || {};

@@ -17,6 +17,7 @@ export function personTests(tests, col) {
     lauf: Array.from({ length: REPS }, (_, r) => str(lauf[r])),
     station: Array.from({ length: STATIONS }, (_, r) => str(st[r] && st[r][col])),
     trans: Array.from({ length: TRANS }, (_, r) => str((t.trans || [])[r])),
+    laufAt: /^\d{4}-\d\d-\d\d$/.test((t.lauf_at || {})[col] || "") ? t.lauf_at[col] : "", // Tag des Lauftests (src/tempo.js)
   };
 }
 

@@ -128,3 +128,19 @@ test("Team-Test-Eintrag merkt sich Handzeiten und Zeitpunkt", async () => {
   assert.equal(e.hand, 8);
   assert.equal(e.at, "2026-12-05T13:35:00Z");
 });
+
+test("applyTests: neuerer Lauftest ersetzt alte Werte auch von der Uhr (lauf_at), älterer nicht", () => {
+  const tests = { lauf: { j: ["3:53", "3:58", "3:55", "4:00"] } }; // Oktober, ohne Datum
+  const dez = { lauf: ["3:48", "3:45", "3:53", "3:44"] };
+  assert.ok(applyTests(tests, "j", dez, { onlyEmpty: true, day: "2026-12-01" }) > 0);
+  assert.deepEqual(tests.lauf.j, dez.lauf);
+  assert.equal(tests.lauf_at.j, "2026-12-01");
+  // derselbe Tag nochmals von der Uhr: Hand-/bestehende Werte bleiben
+  tests.lauf.j[0] = "3:47";
+  assert.equal(applyTests(tests, "j", dez, { onlyEmpty: true, day: "2026-12-01" }), 0);
+  assert.equal(tests.lauf.j[0], "3:47");
+  // älterer Testtag (Nachtrag beim Start): ändert nichts, Stationen trotzdem
+  assert.equal(applyTests(tests, "j", { lauf: ["4:10", "4:10", "4:10", "4:10"], station: { 0: "3:57" } }, { onlyEmpty: true, day: "2026-10-20" }), 1);
+  assert.equal(tests.lauf.j[0], "3:47");
+  assert.equal(tests.station[0].j, "3:57");
+});

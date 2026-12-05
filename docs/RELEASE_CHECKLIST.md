@@ -40,7 +40,7 @@ Der Check sieht keine Animationen und kein Gefühl. Das prüfst du selbst:
 - Flugmodus: Hinweis erscheint, Einträge bleiben erhalten.
 - App in den Hintergrund und zurück: Zustand noch da.
 - Kleines und grosses Handy, Hoch- und Querformat.
-- Zum Schluss `sw.js` Version hochgezählt?
+- Zum Schluss `sw.js` Version hochgezählt? Und gleiche Zahl bei «App-Version» in `index.html` (id="appv")?
 
 ## 3. Wenn etwas auffällt
 

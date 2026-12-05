@@ -14584,7 +14584,7 @@
       </nav>
       <div id="acct"></div>
       <!-- App-Version (gleich wie der Cache-Name in sw.js): zeigt, ob das Gerät die neueste Version ausführt -->
-      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 152</p>
+      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 153</p>
     </div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -17248,7 +17248,9 @@
       const gmErr = (e) =>
         e instanceof TypeError || navigator.onLine === false
           ? garmin.MSG.offline
-          : e.message || garmin.MSG.down;
+          : e.code === "relogin" && S.garmin.conn && S.garmin.conn.pak
+            ? garmin.MSG.keyRelogin
+            : e.message || garmin.MSG.down;
       async function garminSync(silent) {
         if (!gmOn() || gmBusy) return;
         if (silent && navigator.onLine === false) return;
@@ -17335,15 +17337,16 @@
         try {
           const r = await gmInvoke({ action: "status" });
           if (!r || !r.connected || S.garmin.conn) return;
-          S.garmin.conn = { name: r.name || null, at: Date.now() };
+          S.garmin.conn = { name: r.name || null, at: Date.now(), ...(r.pak ? { pak: true, keyExp: r.keyExp || null } : {}) };
           save();
           await garminSync(true);
         } catch (_) {}
       }
-      /* Tokens (aus dem Login-Server oder der Datei) verschlüsselt auf dem Server ablegen, dann sofort laden */
-      async function gmStore(tokens) {
-        const r = await gmInvoke({ action: "connect", tokens });
-        S.garmin.conn = { name: r.name || null, at: Date.now() };
+      /* Zugang verschlüsselt auf dem Server ablegen, dann sofort laden.
+   auth = {apiKey, keyDays} (offizieller Personal-API-Schlüssel) oder {tokens} (Login-Server / Datei, inoffiziell) */
+      async function gmStore(auth) {
+        const r = await gmInvoke({ action: "connect", ...auth });
+        S.garmin.conn = { name: r.name || null, at: Date.now(), ...(r.pak ? { pak: true, keyExp: r.keyExp || null } : {}) };
         S.onb.strava = S.onb.strava || Date.now();
         save();
         gmMsg = "Verbunden. Lade Aktivitäten und Erholungswerte …";
@@ -17367,7 +17370,33 @@
         gmMsg = "";
         render();
         try {
-          return await gmStore(tokens);
+          return await gmStore({ tokens });
+        } catch (e) {
+          gmMsg = gmErr(e);
+        }
+        gmBusy = false;
+        render();
+      }
+      /* Offizieller Weg: Personal-API-Schlüssel aus Garmin Connect eintragen (kein Passwort, 30–365 Tage gültig) */
+      async function garminKey(text, days) {
+        if (!(sb && USER))
+          return toast("Garmin geht nur mit Cloud-Login.", true);
+        let apiKey;
+        try {
+          apiKey = garmin.readApiKey(text);
+        } catch (e) {
+          gmMsg = e.message;
+          return render();
+        }
+        if (navigator.onLine === false) {
+          gmMsg = garmin.MSG.offline;
+          return render();
+        }
+        gmBusy = true;
+        gmMsg = "";
+        render();
+        try {
+          return await gmStore({ apiKey, keyDays: +days || null });
         } catch (e) {
           gmMsg = gmErr(e);
         }
@@ -17436,7 +17465,7 @@
               new Error(garmin.loginErrorText(r.status, j.error)),
               { code: j.error || "login" },
             );
-          return await gmStore(j.tokens);
+          return await gmStore({ tokens: j.tokens });
         } catch (e) {
           gmMsg =
             e instanceof TypeError
@@ -17559,6 +17588,12 @@
               .map(([k, l]) => l + " " + esc(S.garmin.diag[k] || "–"))
               .join(" · ")}</p>`
           : "";
+      /* Erinnerung, bevor der Personal-API-Schlüssel abläuft (Garmin mailt auch, etwa eine Woche vorher) */
+      function gmKeyNote(c) {
+        const left = c.pak ? garmin.keyDaysLeft(c.keyExp) : null;
+        if (left == null || left > 10) return "";
+        return `<div class="target bad mt-2">${left > 0 ? `Der Garmin-Schlüssel läuft in ${left} ${left === 1 ? "Tag" : "Tagen"} ab.` : "Der Garmin-Schlüssel ist abgelaufen."} In Garmin Connect einen neuen erstellen, hier «Trennen» und den neuen eintragen.</div>`;
+      }
       function garminCard(inner) {
         let h = inner
           ? `<div class="gm-inner">`
@@ -17572,7 +17607,7 @@
         if (c && !c.err) {
           return (
             h +
-            `<p class="mt-3"><b>Verbunden${c.name ? " als " + esc(c.name) : ""}</b></p><div class="sub">${S.garmin.at ? "Zuletzt synchronisiert " + new Date(S.garmin.at).toLocaleString("de-CH", { dateStyle: "short", timeStyle: "short" }) : "Noch nicht synchronisiert"}</div>
+            `<p class="mt-3"><b>Verbunden${c.name && c.name !== "Personal API" ? " als " + esc(c.name) : ""}</b>${c.pak ? ` <span class="sub">· offizielle Personal API</span>` : ""}</p>${gmKeyNote(c)}<div class="sub">${S.garmin.at ? "Zuletzt synchronisiert " + new Date(S.garmin.at).toLocaleString("de-CH", { dateStyle: "short", timeStyle: "short" }) : "Noch nicht synchronisiert"}</div>
       ${gmMsg ? `<p class="sub mt-2">${esc(gmMsg)}</p>` : ""}
       <div class="grid2 mt-4"><button class="btn garmin" data-act="gm-sync" ${gmBusy ? "disabled" : ""}>${gmBusy ? "Lädt …" : "Jetzt synchronisieren"}</button><button class="btn" data-act="gm-off">Trennen</button></div>
       <button class="btn ghost sm mt-2" data-act="gm-full" ${gmBusy ? "disabled" : ""}>Alles neu laden (ab Planstart)</button>
@@ -17580,7 +17615,7 @@
           );
         }
         if (c && c.err)
-          h += `<div class="target bad">${esc(garmin.MSG.relogin)}</div>`;
+          h += `<div class="target bad">${esc(c.pak ? garmin.MSG.keyRelogin : garmin.MSG.relogin)}</div>`;
         if (gmMfa)
           return (
             h +
@@ -17588,10 +17623,20 @@
     <label class="lbl" for="gm-mfa">Code</label><input type="text" id="gm-mfa" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
     <div class="grid2 mt-3"><button type="submit" class="btn garmin">Bestätigen</button><button type="button" class="btn" data-act="gm-mfa-x">Abbrechen</button></div></form></div>`
           );
+        h += `<form data-form="gm-key" class="mt-3"><p class="sub">Offizieller Weg über die <b>Garmin Personal API</b>: kein Passwort, nur ein Schlüssel für deine eigenen Daten.</p>
+    <ol class="steps">
+      <li>In Garmin Connect (Browser) <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Einstellungen → Personal API</a> öffnen.</li>
+      <li><b>Create Key</b> tippen, Bedingungen lesen und annehmen, Gültigkeit wählen, <b>Create</b>.</li>
+      <li>Den Schlüssel kopieren (Garmin zeigt ihn nur einmal) und hier einfügen.</li>
+    </ol>
+    <label class="lbl" for="gm-key">Garmin-Schlüssel</label><input type="password" id="gm-key" autocomplete="off" autocapitalize="off" spellcheck="false" ${gmBusy ? "disabled" : ""}>
+    <label class="lbl" for="gm-days">Gültigkeit (wie in Garmin gewählt)</label><select id="gm-days" ${gmBusy ? "disabled" : ""}><option value="30">30 Tage</option><option value="90">90 Tage</option><option value="180">180 Tage</option><option value="365" selected>1 Jahr</option></select>
+    ${gmMsg ? `<div class="target ${gmBusy ? "" : "bad"}">${esc(gmMsg)}</div>` : ""}
+    <div class="btns"><button type="submit" class="btn garmin" ${gmBusy ? "disabled" : ""}>${gmBusy ? "Verbinde …" : "Mit Garmin verbinden"}</button></div></form>
+    <details class="mt-4"><summary class="sub">Alter Weg (inoffiziell): mit Garmin-Passwort anmelden</summary>`;
         h += `<form data-form="gm-login" class="mt-3"><p class="sub">Mit deinem Garmin-Connect-Konto anmelden. Das Passwort wird nur für die Anmeldung an Garmin weitergereicht und nirgends gespeichert. Inoffizieller Weg: Garmin kann ihn jederzeit ändern.</p>
     <label class="lbl" for="gm-mail">Garmin E-Mail</label><input type="email" id="gm-mail" inputmode="email" autocomplete="off" autocapitalize="off" ${gmBusy ? "disabled" : ""}>
     <label class="lbl" for="gm-pw">Garmin Passwort</label><input type="password" id="gm-pw" autocomplete="new-password" spellcheck="false" ${gmBusy ? "disabled" : ""}>
-    ${gmMsg ? `<div class="target ${gmBusy ? "" : "bad"}">${esc(gmMsg)}</div>` : ""}
     <div class="btns"><button type="submit" class="btn garmin" ${gmBusy ? "disabled" : ""}>${gmBusy ? "Melde an … (bis 30 s)" : "Mit Garmin anmelden"}</button></div></form>`;
         return (
           h +
@@ -17601,7 +17646,7 @@
       <li>Terminal neu öffnen, diesen Befehl ausführen und mit Garmin-E-Mail, Passwort und ggf. MFA-Code anmelden:<div class="cmd"><code>${esc(gmCmd())}</code><button class="btn sm" data-act="gm-copy">Kopieren</button></div></li>
       <li>Die erzeugte Datei <b>garmin_tokens.json</b> hier hochladen und danach auf dem PC löschen.</li>
     </ol>
-    <div class="btns"><label class="btn file">${gmBusy ? "Verbinde …" : "garmin_tokens.json hochladen"}<input type="file" accept=".json,application/json" data-file="garmin" ${gmBusy ? "disabled" : ""}></label></div></details></div>`
+    <div class="btns"><label class="btn file">${gmBusy ? "Verbinde …" : "garmin_tokens.json hochladen"}<input type="file" accept=".json,application/json" data-file="garmin" ${gmBusy ? "disabled" : ""}></label></div></details></details></div>`
         );
       }
       function vStrava() {
@@ -20650,6 +20695,10 @@
         e.preventDefault();
         if (f.dataset.form === "coach") {
           if (!ccBusy) sendCoach($("#cc-in").value);
+          return;
+        }
+        if (f.dataset.form === "gm-key") {
+          if (!gmBusy) garminKey($("#gm-key").value, $("#gm-days").value);
           return;
         }
         if (f.dataset.form === "gm-login") {

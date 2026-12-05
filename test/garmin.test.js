@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalizeAct, reduceWell, typeOf } from "../supabase/functions/garmin/reduce.js";
-import { readTokenFile, sameAct, mergeActs, recoveryHint, mergeWell, call, loginErrorText, MSG } from "../src/garmin.js";
+import { readTokenFile, sameAct, mergeActs, recoveryHint, mergeWell, call, loginErrorText, MSG, readApiKey, keyDaysLeft, errorText } from "../src/garmin.js";
 import { normalizeApi, reconcile } from "../src/strava.js";
 import { suggest } from "../src/adapt.js";
 import { mergeState } from "../src/merge.js";
@@ -325,4 +325,28 @@ test("normalizeLaps: Gesamtdauer inkl. Stopp (e) und Startzeit (s) für die Diag
   ] });
   assert.deepEqual(out[0], { d: 0, t: 120, hr: 150, w: null, e: 185, s: "2026-11-20T17:02:03" });
   assert.deepEqual(out[1], { d: 1000, t: 245, hr: 168, w: null });
+});
+
+test("Personal API: Ruhepuls aus den Tageszusammenfassungen, Schlaf auch ohne dailySleepDTO-Hülle", () => {
+  const list = reduceWell({
+    rhr: [{ calendarDate: "2026-12-04", restingHeartRate: 48 }, { calendarDate: "2026-12-05", restingHeartRate: 0 }],
+    sleep: [{ calendarDate: "2026-12-04", sleepTimeSeconds: 25200, sleepScores: { overall: { value: 77 } } }],
+  });
+  assert.deepEqual(list["2026-12-04"], { rhr: 48, sleepH: 7, sleepScore: 77 });
+  assert.equal(list["2026-12-05"], undefined); // 0 bpm = kein Wert, nichts erfinden
+  const wrapped = reduceWell({ rhr: { dailySummaries: [{ calendarDate: "2026-12-03", restingHeartRate: 51 }] } });
+  assert.equal(wrapped["2026-12-03"].rhr, 51);
+});
+
+test("Personal API: Schlüssel prüfen, Fehlertexte und Ablauf-Erinnerung", () => {
+  assert.equal(readApiKey("  abcDEF123456-_.xyz789\n"), "abcDEF123456-_.xyz789");
+  assert.equal(readApiKey("abcd efgh ijkl mnop"), "abcdefghijklmnop"); // Umbrüche vom Kopieren weg
+  assert.throws(() => readApiKey(""), /einfügen/);
+  assert.throws(() => readApiKey("zu-kurz"), (e) => e.code === "bad_key");
+  assert.equal(errorText(400, "bad_key"), MSG.badKey);
+  assert.equal(errorText(403, "not_allowed"), MSG.notAllowed);
+  const now = Date.UTC(2026, 11, 5);
+  assert.equal(keyDaysLeft(null, now), null);
+  assert.equal(keyDaysLeft(now + 3 * 86400000, now), 3);
+  assert.ok(keyDaysLeft(now - 86400000, now) <= 0);
 });

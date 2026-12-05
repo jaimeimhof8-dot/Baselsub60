@@ -1,4 +1,4 @@
-// Garmin (inoffiziell, über die Edge Function "garmin"): Token-Datei prüfen, Aktivitäten mit Strava zusammenführen,
+// Garmin (über die Edge Function "garmin"; offiziell per Personal-API-Schlüssel, notfalls inoffiziell per Token-Datei): Token-Datei prüfen, Aktivitäten mit Strava zusammenführen,
 // Erholungswerte bewerten. Rein funktional – Netzwerk (invoke) wird übergeben, damit alles ohne Browser testbar ist.
 // Die Garmin-Antworten werden schon auf dem Server reduziert (supabase/functions/garmin/reduce.js).
 import { relevant } from "./ingest.js";
@@ -18,6 +18,9 @@ export const MSG = {
   credentials: "Garmin hat E-Mail oder Passwort abgelehnt. Bitte prüfen (gleich wie in der Garmin-Connect-App).",
   mfaWrong: "Der Bestätigungscode war falsch oder abgelaufen. Bitte nochmals anmelden.",
   mfaTimeout: "Kein Bestätigungscode erhalten. Bitte nochmals anmelden.",
+  badKey: "Garmin hat den Schlüssel abgelehnt. Bitte den ganzen Schlüssel kopieren (er wird nur einmal angezeigt) oder in Garmin Connect einen neuen erstellen.",
+  keyRelogin: "Der Garmin-Schlüssel ist abgelaufen oder wurde gelöscht. In Garmin Connect einen neuen erstellen und hier eintragen.",
+  notAllowed: "Diese Funktion gibt die Garmin Personal API nicht frei.",
   blocked: "Garmin blockiert die Anmeldung gerade. In ein paar Minuten nochmals versuchen oder unten die Alternative mit dem PC nutzen.",
 };
 
@@ -31,7 +34,7 @@ export function loginErrorText(status, code) {
 /** Fehlertext zu HTTP-Status und Fehlercode der Edge Function. */
 export function errorText(status, code) {
   if (status === 404 && !code) return MSG.notDeployed;
-  return { no_secret: MSG.noSecret, forbidden: MSG.forbidden, bad_tokens: MSG.badTokens, relogin: MSG.relogin,
+  return { no_secret: MSG.noSecret, forbidden: MSG.forbidden, bad_tokens: MSG.badTokens, relogin: MSG.relogin, bad_key: MSG.badKey, not_allowed: MSG.notAllowed,
     rate: MSG.rate, not_connected: MSG.notConnected, bad_request: "Der Server kennt diese Garmin-Funktion noch nicht. Edge Function neu deployen: supabase functions deploy garmin --no-verify-jwt.", bad_workout: "Das Workout konnte nicht in das Garmin-Format umgesetzt werden." }[code] || MSG.down;
 }
 
@@ -147,4 +150,17 @@ export function mergeWell(old = {}, fresh = {}, keep = 60) {
   const out = { ...old };
   for (const [d, v] of Object.entries(fresh)) out[d] = { ...(out[d] || {}), ...v };
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, keep));
+}
+
+/** Personal-API-Schlüssel vor dem Senden prüfen: Leerzeichen/Zeilenumbrüche vom Kopieren entfernen. -> Schlüssel oder Error mit Klartext. */
+export function readApiKey(text) {
+  const k = String(text || "").replace(/\s+/g, "");
+  if (!/^[\x21-\x7e]{16,1000}$/.test(k))
+    throw Object.assign(new Error(k ? MSG.badKey : "Bitte den Garmin-Schlüssel einfügen."), { code: "bad_key" });
+  return k;
+}
+
+/** Tage bis zum Ablauf des Schlüssels (null = unbekannt). Ab 10 Tagen vorher erinnert die App. */
+export function keyDaysLeft(keyExp, now = Date.now()) {
+  return keyExp ? Math.ceil((keyExp - now) / 86400000) : null;
 }

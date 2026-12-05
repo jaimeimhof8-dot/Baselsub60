@@ -1,4 +1,9 @@
-// Supabase Edge Function "garmin": inoffizielle Garmin-Connect-Anbindung pro Nutzer.
+// Supabase Edge Function "garmin": Garmin-Connect-Anbindung pro Nutzer.
+// Zwei Wege:
+//  1. Offiziell (Standard, seit v153): Garmin Connect Personal API. Jeder erstellt in Garmin Connect einen eigenen Schlüssel
+//     (connect.garmin.com/app/settings/personalApiToken, 30–365 Tage gültig) und trägt ihn in der App ein. Die Function tauscht ihn
+//     gegen einen 24-Std.-Zugang (personal.connectapi.garmin.com) – kein Passwort, kein Refresh-Token, keine Rotation.
+//  2. Inoffiziell (Notlösung): Token-Datei aus python-garminconnect, siehe unten.
 // Der Login (mit Garmin-Passwort und ggf. MFA) passiert einmalig auf dem eigenen PC (python-garminconnect, siehe SETUP.md),
 // weil Garmin ihn aus Rechenzentren blockiert. Hochgeladen wird nur die Token-Datei garmin_tokens.json – nie das Passwort.
 // Die Tokens liegen AES-GCM-verschlüsselt in public.garmin_tokens (kein Zugriff aus der App, nur über diese Function).
@@ -7,8 +12,9 @@
 // Deploy: supabase secrets set GARMIN_TOKEN_KEY=<zufällig, ≥32 Zeichen> GARMIN_CRON_SECRET=<zufällig>
 //         supabase functions deploy garmin --no-verify-jwt
 //
-// Body: {action: "connect", tokens: {di_token, di_refresh_token, di_client_id}} → {connected, name}
-//       {action: "status"}                       → {connected, name, refreshExp, lastError}
+// Body: {action: "connect", apiKey, keyDays?}       → {connected, name, pak: true, keyExp}  (offizieller Schlüssel)
+//       {action: "connect", tokens: {di_token, di_refresh_token, di_client_id}} → {connected, name}
+//       {action: "status"}                       → {connected, name, refreshExp, lastError, pak, keyExp}
 //       {action: "sync", from, to}               → {acts: [...], well: {datum: {...}}, name}
 //       {action: "steps", from?, to?}            → {steps: {datum: Anzahl}}  (nur Tagesschritte)
 //       {action: "push-workout", name, steps, date?} → {workoutId, scheduled}  (Lauf-Workout in Garmin Connect anlegen, optional auf den Tag legen)
@@ -22,6 +28,8 @@ const KEY = Deno.env.get("GARMIN_TOKEN_KEY") ?? "";
 const CRON = Deno.env.get("GARMIN_CRON_SECRET") ?? "";
 const DI_URL = "https://diauth.garmin.com/di-oauth2-service/oauth/token";
 const API = "https://connectapi.garmin.com";
+const PAPI = "https://personal.connectapi.garmin.com"; // offizielle Personal API: gleiche Pfade, eigener Host
+const PAK_TOKEN = "/personalapitoken-service/personal-api/personal-api-key/token";
 const DAY = 86400000;
 
 const CORS = {
@@ -41,7 +49,10 @@ const NATIVE = {
   "X-Lang": "en", "X-GCExperience": "GC5", "Accept-Language": "en-US,en;q=0.9",
 };
 
-type Tok = { access: string; refresh: string; clientId: string; exp: number; rexp: number; name?: string; full?: string };
+// pak = offizieller Personal-API-Schlüssel (apiKey); rexp = Ablauf des Schlüssels (laut Auswahl beim Eintragen, sonst unbekannt = 0)
+type Tok = { access: string; refresh: string; clientId: string; exp: number; rexp: number; name?: string; full?: string; pak?: boolean; apiKey?: string };
+const host = (t: Tok) => (t.pak ? PAPI : API);
+const hdrs = (t: Tok) => (t.pak ? {} : NATIVE);
 
 /* ---------- Verschlüsselung ---------- */
 let aesKey: CryptoKey | null = null;
@@ -69,7 +80,21 @@ async function open(s: string): Promise<Tok> {
 function jwtClaims(t: string): Record<string, unknown> {
   try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (_) { return {}; }
 }
+/** Personal-API-Schlüssel gegen einen 24-Std.-Zugang tauschen. Abgelehnt (abgelaufen/gelöscht) → "relogin". */
+async function exchange(tok: Tok): Promise<Tok> {
+  let r: Response;
+  try { r = await fetch(PAPI + PAK_TOKEN, { method: "POST", headers: { Accept: "*/*", Authorization: "ApiKey " + tok.apiKey } }); }
+  catch (_) { throw fail("garmin_down"); }
+  if (r.status === 400 || r.status === 401 || r.status === 403) throw fail("relogin", r.status);
+  if (r.status === 429) throw fail("rate", 429);
+  if (!r.ok) throw fail("garmin_down", r.status);
+  const access = (await r.text()).trim();
+  const exp = +(jwtClaims(access).exp ?? 0) * 1000;
+  if (!access || !exp) throw fail("garmin_down");
+  return { ...tok, access, exp };
+}
 async function refresh(tok: Tok): Promise<Tok> {
+  if (tok.pak) return exchange(tok);
   let r: Response;
   try {
     r = await fetch(DI_URL, {
@@ -92,12 +117,14 @@ async function refresh(tok: Tok): Promise<Tok> {
 
 /** GET auf connectapi; bei 401 einmal erneuern. ctx.tok wird dabei aktualisiert. */
 async function api(ctx: { tok: Tok; dirty: boolean }, path: string, params?: Record<string, string>) {
-  const url = API + path + (params ? "?" + new URLSearchParams(params) : "");
+  const q = params ? "?" + new URLSearchParams(params) : "";
   for (let attempt = 0; attempt < 2; attempt++) {
     let r: Response;
-    try { r = await fetch(url, { headers: { ...NATIVE, Authorization: "Bearer " + ctx.tok.access, Accept: "application/json" } }); }
+    try { r = await fetch(host(ctx.tok) + path + q, { headers: { ...hdrs(ctx.tok), Authorization: "Bearer " + ctx.tok.access, Accept: "application/json" } }); }
     catch (_) { throw fail("garmin_down"); }
     if (r.status === 401 && attempt === 0) { ctx.tok = await refresh(ctx.tok); ctx.dirty = true; continue; }
+    // Personal API: 403 bei einem Datenpfad heisst «dieser Pfad ist für Privatpersonen nicht freigegeben», nicht «Zugang weg»
+    if (r.status === 403 && ctx.tok.pak) throw fail("not_allowed", 403);
     if (r.status === 401 || r.status === 403) throw fail("relogin", r.status);
     if (r.status === 429) throw fail("rate", 429);
     if (r.status === 204 || r.status === 404) return null;
@@ -110,10 +137,11 @@ async function apiPost(ctx: { tok: Tok; dirty: boolean }, path: string, payload:
   for (let attempt = 0; attempt < 2; attempt++) {
     let r: Response;
     try {
-      r = await fetch(API + path, { method: "POST", body: JSON.stringify(payload),
-        headers: { ...NATIVE, Authorization: "Bearer " + ctx.tok.access, Accept: "application/json", "Content-Type": "application/json" } });
+      r = await fetch(host(ctx.tok) + path, { method: "POST", body: JSON.stringify(payload),
+        headers: { ...hdrs(ctx.tok), Authorization: "Bearer " + ctx.tok.access, Accept: "application/json", "Content-Type": "application/json" } });
     } catch (_) { throw fail("garmin_down"); }
     if (r.status === 401 && attempt === 0) { ctx.tok = await refresh(ctx.tok); ctx.dirty = true; continue; }
+    if ((r.status === 403 || r.status === 405) && ctx.tok.pak) throw fail("not_allowed", r.status);
     if (r.status === 401 || r.status === 403) throw fail("relogin", r.status);
     if (r.status === 429) throw fail("rate", 429);
     if (!r.ok) throw fail("garmin_down", r.status);
@@ -124,7 +152,16 @@ async function apiPost(ctx: { tok: Tok; dirty: boolean }, path: string, payload:
 const soft = (diag: Record<string, string>, key: string, p: Promise<unknown>) => p.then((v) => {
   if (v == null || (Array.isArray(v) && !v.length)) diag[key] ??= "leer"; else diag[key] = "ok";
   return v;
-}).catch((e) => { if (e.code === "relogin") throw e; diag[key] ??= String(e.status || e.code || "fehler"); return null; });
+}).catch((e) => { if (e.code === "relogin") throw e; diag[key] ??= e.code === "not_allowed" ? "nicht freigegeben" : String(e.status || e.code || "fehler"); return null; });
+/** Anzeigename holen; fehlt er (Personal API gibt socialProfile evtl. nicht frei), bleibt die Verbindung trotzdem bestehen. */
+async function profile(ctx: { tok: Tok; dirty: boolean }) {
+  try {
+    const p = await api(ctx, "/userprofile-service/socialProfile") as Record<string, string> | null;
+    ctx.tok.name = p?.displayName; ctx.tok.full = p?.fullName;
+  } catch (e) { if (!ctx.tok.pak || (e as { code?: string }).code === "relogin") throw e; }
+  if (ctx.tok.pak && !ctx.tok.name) ctx.tok.name = "Personal API";
+  ctx.dirty = true;
+}
 /** Feldnamen (ohne Werte) eines Objekts – zur Fehlersuche, falls Garmin das Format ändert. */
 const keysOf = (v: unknown) => { const o = Array.isArray(v) ? v.find((x) => x && typeof x === "object") : v; return o && typeof o === "object" ? Object.keys(o).slice(0, 25).join(",") : ""; };
 
@@ -138,7 +175,7 @@ async function load(db: Admin, uid: string) {
 async function store(db: Admin, uid: string, tok: Tok, lastError: string | null = null) {
   const { error } = await db.from("garmin_tokens").upsert({
     user_id: uid, data: await seal(tok), display_name: tok.full || tok.name || null,
-    access_exp: new Date(tok.exp).toISOString(), refresh_exp: new Date(tok.rexp).toISOString(),
+    access_exp: new Date(tok.exp).toISOString(), refresh_exp: tok.rexp ? new Date(tok.rexp).toISOString() : null,
     last_error: lastError, updated_at: new Date().toISOString(),
   });
   if (error) throw fail("db");
@@ -149,10 +186,7 @@ const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 async function sync(ctx: { tok: Tok; dirty: boolean }, from: string, to: string, have: Set<string> = new Set(), haveSeries: Set<string> = new Set()) {
   if (ctx.tok.exp - Date.now() < 3600000) { ctx.tok = await refresh(ctx.tok); ctx.dirty = true; }
-  if (!ctx.tok.name) {
-    const p = await api(ctx, "/userprofile-service/socialProfile") as Record<string, string> | null;
-    ctx.tok.name = p?.displayName; ctx.tok.full = p?.fullName; ctx.dirty = true;
-  }
+  if (!ctx.tok.name) await profile(ctx);
   const name = encodeURIComponent(ctx.tok.name || "");
 
   const acts: Record<string, unknown>[] = [];
@@ -217,7 +251,9 @@ async function sync(ctx: { tok: Tok; dirty: boolean }, from: string, to: string,
   const diag: Record<string, string> = {};
   const [hrv, rhr, bb, steps] = await Promise.all([
     soft(diag, "hrv", api(ctx, `/hrv-service/hrv/daily/${a}/${b}`)),
-    soft(diag, "rhr", api(ctx, `/userstats-service/wellness/daily/${name}`, { fromDate: a, untilDate: b, metricId: "60" })),
+    // Ruhepuls: Personal API über die Tageszusammenfassungen (restingHeartRate), sonst wie die Garmin-Connect-App
+    ctx.tok.pak ? soft(diag, "rhr", api(ctx, "/usersummary-service/v2/dailysummaries", { startDate: a, endDate: b }))
+      : soft(diag, "rhr", api(ctx, `/userstats-service/wellness/daily/${name}`, { fromDate: a, untilDate: b, metricId: "60" })),
     soft(diag, "bb", api(ctx, "/wellness-service/wellness/bodyBattery/reports/daily", { startDate: a, endDate: b })),
     soft(diag, "steps", api(ctx, `/usersummary-service/stats/steps/daily/${a}/${b}`)),
   ]);
@@ -225,7 +261,8 @@ async function sync(ctx: { tok: Tok; dirty: boolean }, from: string, to: string,
   for (let i = 0; i < days.length; i += 7) {
     const chunk = days.slice(i, i + 7);
     const res = await Promise.all(chunk.flatMap((d) => [
-      soft(diag, "sleep", api(ctx, `/wellness-service/wellness/dailySleepData/${name}`, { date: d, nonSleepBufferMinutes: "60" })),
+      soft(diag, "sleep", ctx.tok.pak ? api(ctx, "/sleep-service/sleep/dailySleep", { date: d })
+        : api(ctx, `/wellness-service/wellness/dailySleepData/${name}`, { date: d, nonSleepBufferMinutes: "60" })),
       soft(diag, "tr", api(ctx, `/metrics-service/metrics/trainingreadiness/${d}`)),
     ]));
     res.forEach((r, j) => (j % 2 ? tr : sleep).push(r));
@@ -277,6 +314,18 @@ Deno.serve(async (req) => {
   if (!uid) return json({ error: "forbidden" }, 403);
 
   try {
+    if (body.action === "connect" && body.apiKey != null) {
+      const k = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+      if (!/^[\x21-\x7e]{16,1000}$/.test(k)) return json({ error: "bad_key" }, 400);
+      const daysOk = [30, 90, 180, 365].includes(+(body.keyDays as number));
+      const base: Tok = { pak: true, apiKey: k, access: "", refresh: "", clientId: "", exp: 0, rexp: daysOk ? Date.now() + +(body.keyDays as number) * DAY : 0 };
+      let ctx;
+      try { ctx = { tok: await exchange(base), dirty: true }; }
+      catch (e) { if ((e as { code?: string }).code === "relogin") return json({ error: "bad_key" }, 400); throw e; }
+      await profile(ctx);
+      await store(db, uid, ctx.tok);
+      return json({ connected: true, name: ctx.tok.full || ctx.tok.name || null, pak: true, keyExp: ctx.tok.rexp || null });
+    }
     if (body.action === "connect") {
       const t = body.tokens as Record<string, unknown> | undefined;
       const ok = (v: unknown) => typeof v === "string" && v.length > 10 && v.length < 8000;
@@ -295,7 +344,8 @@ Deno.serve(async (req) => {
     }
     const row = await load(db, uid);
     if (body.action === "status") {
-      return json(row ? { connected: true, name: row.tok.full || row.tok.name || null, refreshExp: row.tok.rexp, lastError: row.lastError }
+      return json(row ? { connected: true, name: row.tok.full || row.tok.name || null, refreshExp: row.tok.rexp, lastError: row.lastError,
+        pak: !!row.tok.pak, keyExp: row.tok.pak ? row.tok.rexp || null : null }
         : { connected: false });
     }
     if (body.action === "sync") {
@@ -365,6 +415,6 @@ Deno.serve(async (req) => {
     return json({ error: "bad_request" }, 400);
   } catch (e) {
     const code = (e as { code?: string }).code || "garmin_down";
-    return json({ error: code }, code === "relogin" ? 401 : code === "rate" ? 429 : 502);
+    return json({ error: code }, code === "relogin" ? 401 : code === "rate" ? 429 : code === "not_allowed" ? 403 : 502);
   }
 });

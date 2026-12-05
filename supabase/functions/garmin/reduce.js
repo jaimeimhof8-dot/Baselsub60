@@ -61,6 +61,9 @@ export function normalizeLaps(raw) {
  *        tr: [trainingreadiness pro Tag (Liste oder Objekt)], steps: Antwort von /usersummary-service/stats/steps/daily/{a}/{b}}
  * -> {"YYYY-MM-DD": {hrv, hrvStatus, sleepScore, sleepH, bb, readiness, rhr, steps}}
  */
+/** Liste aus einer Antwort: direkt ein Array, oder das erste Array-Feld eines Objekts (z. B. {dailySummaries: [...]}) */
+const listOf = (v) => (Array.isArray(v) ? v : v && typeof v === "object" ? Object.values(v).find(Array.isArray) || [] : []);
+
 export function reduceWell(raw = {}) {
   const out = {};
   const at = (d) => out[d] || (out[d] = {});
@@ -71,6 +74,11 @@ export function reduceWell(raw = {}) {
   }
   const rhr = (((raw.rhr || {}).allMetrics || {}).metricsMap || {}).WELLNESS_RESTING_HEART_RATE || [];
   for (const r of rhr) if (r && day(r.calendarDate) && r.value != null) at(day(r.calendarDate)).rhr = round(r.value);
+  // Personal API: Ruhepuls aus /usersummary-service/v2/dailysummaries (Liste oder in einem Feld verpackt; Format noch nicht mit echten Daten geprüft)
+  for (const r of listOf(raw.rhr)) {
+    const v = r && (r.restingHeartRate ?? r.restingHeartRateValue ?? r.currentDayRestingHeartRate);
+    if (r && day(r.calendarDate) && v != null && +v > 0) at(day(r.calendarDate)).rhr = round(v);
+  }
   for (const b of raw.bb || []) {
     if (!b || !day(b.date || b.calendarDate)) continue;
     // Werte sind [Zeit, Level] oder (mit Beschreibungsliste) z. B. [Zeit, Status, Level, Version]
@@ -81,7 +89,8 @@ export function reduceWell(raw = {}) {
     if (vals.length) at(day(b.date || b.calendarDate)).bb = Math.max(...vals);
   }
   for (const s of raw.sleep || []) {
-    const d = s && s.dailySleepDTO; if (!d || !day(d.calendarDate) || !d.sleepTimeSeconds) continue;
+    // dailySleepData (Garmin-Connect-App) und dailySleep (Personal API) verpacken in dailySleepDTO; notfalls die Antwort selbst nehmen
+    const d = s && (s.dailySleepDTO || (s.sleepTimeSeconds != null ? s : null)); if (!d || !day(d.calendarDate) || !d.sleepTimeSeconds) continue;
     const o = at(day(d.calendarDate));
     o.sleepH = Math.round(d.sleepTimeSeconds / 360) / 10;
     const sc = d.sleepScores && d.sleepScores.overall; o.sleepScore = sc && sc.value != null ? round(sc.value) : null;

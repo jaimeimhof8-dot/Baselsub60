@@ -20,6 +20,7 @@
 //       {action: "push-workout", name, steps, date?} → {workoutId, scheduled}  (Lauf-Workout in Garmin Connect anlegen, optional auf den Tag legen)
 //       Die Personal API kann nur lesen (Workout anlegen = 404, 05.12.2026). Darum: Schlüssel für Daten, alter Login (tok.send) nur fürs Senden.
 //       Schlüssel ohne alten Login → {error: "send_login"}.
+//       {action: "delete-workout", workoutId}     → {ok}  (Workout in Garmin Connect löschen; schon weg = ok)
 //       {action: "disconnect"}                   → {ok}
 //       {action: "refresh-all"} + x-cron-secret  → {refreshed, failed}
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -172,6 +173,19 @@ async function apiPost(ctx: { tok: Tok; dirty: boolean }, path: string, payload:
     if (r.status === 429) throw fail("rate", 429);
     if (!r.ok) throw fail("garmin_down", r.status);
     return r.status === 204 ? null : await r.json().catch(() => null);
+  }
+}
+/** DELETE auf connectapi; bei 401 einmal erneuern. 404/204 = schon weg, gilt als gelöscht. */
+async function apiDelete(ctx: { tok: Tok; dirty: boolean }, path: string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let r: Response;
+    try { r = await fetch(host(ctx.tok) + path, { method: "DELETE", headers: { ...hdrs(ctx.tok), Authorization: "Bearer " + ctx.tok.access, Accept: "application/json" } }); }
+    catch (_) { throw fail("garmin_down"); }
+    if (r.status === 401 && attempt === 0) { ctx.tok = await refresh(ctx.tok); ctx.dirty = true; continue; }
+    if (r.status === 401 || r.status === 403) throw fail("relogin", r.status);
+    if (r.status === 429) throw fail("rate", 429);
+    if (r.status === 404 || r.status === 204 || r.ok) return null;
+    throw fail("garmin_down", r.status);
   }
 }
 /** Einzelne Erholungs-Abfrage: Fehler nicht abbrechen lassen, aber in diag festhalten (Status bzw. leer). */
@@ -452,6 +466,24 @@ Deno.serve(async (req) => {
       } catch (e) {
         if (ctx.dirty) await store(db, uid, putSend(row.tok, ctx.tok) as Tok, row.lastError).catch(() => {});
         // Alter Login abgelaufen, Schlüssel aber gültig: nur das Senden neu einrichten
+        if (row.tok.pak && (e as { code?: string }).code === "relogin") throw fail("send_login", 401, "send relogin");
+        throw e;
+      }
+    }
+    if (body.action === "delete-workout") {
+      if (!row) return json({ error: "not_connected" }, 400);
+      const id = body.workoutId;
+      if (!Number.isInteger(id) || (id as number) <= 0) return json({ error: "bad_request" }, 400);
+      const st = sendTok(row.tok) as Tok | null;
+      if (!st) return json({ error: "send_login" }, 400);
+      const ctx = { tok: st, dirty: false };
+      try {
+        if (ctx.tok.exp - Date.now() < 300000) { ctx.tok = await refresh(ctx.tok); ctx.dirty = true; }
+        await apiDelete(ctx, `/workout-service/workout/${id}`);
+        if (ctx.dirty) await store(db, uid, putSend(row.tok, ctx.tok) as Tok);
+        return json({ ok: true });
+      } catch (e) {
+        if (ctx.dirty) await store(db, uid, putSend(row.tok, ctx.tok) as Tok, row.lastError).catch(() => {});
         if (row.tok.pak && (e as { code?: string }).code === "relogin") throw fail("send_login", 401, "send relogin");
         throw e;
       }

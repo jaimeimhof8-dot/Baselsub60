@@ -21,6 +21,7 @@ export const MSG = {
   badKey: "Garmin hat den Schlüssel abgelehnt. Bitte den ganzen Schlüssel kopieren (er wird nur einmal angezeigt) oder in Garmin Connect einen neuen erstellen.",
   keyRelogin: "Der Garmin-Schlüssel ist abgelaufen oder wurde gelöscht. In Garmin Connect einen neuen erstellen und hier eintragen.",
   notAllowed: "Diese Funktion gibt die Garmin Personal API nicht frei.",
+  sendLogin: "Der Garmin-Schlüssel kann nur Daten lesen. Zum Senden auf die Uhr einmal zusätzlich mit dem alten Garmin-Login anmelden: Menü → Strava / Garmin → «Auf die Uhr senden einrichten».",
   blocked: "Garmin blockiert die Anmeldung gerade. In ein paar Minuten nochmals versuchen oder unten die Alternative mit dem PC nutzen.",
 };
 
@@ -34,7 +35,7 @@ export function loginErrorText(status, code) {
 /** Fehlertext zu HTTP-Status und Fehlercode der Edge Function. */
 export function errorText(status, code) {
   if (status === 404 && !code) return MSG.notDeployed;
-  return { no_secret: MSG.noSecret, forbidden: MSG.forbidden, bad_tokens: MSG.badTokens, relogin: MSG.relogin, bad_key: MSG.badKey, not_allowed: MSG.notAllowed,
+  return { no_secret: MSG.noSecret, forbidden: MSG.forbidden, bad_tokens: MSG.badTokens, relogin: MSG.relogin, bad_key: MSG.badKey, not_allowed: MSG.notAllowed, send_login: MSG.sendLogin,
     rate: MSG.rate, not_connected: MSG.notConnected, bad_request: "Der Server kennt diese Garmin-Funktion noch nicht. Edge Function neu deployen: supabase functions deploy garmin --no-verify-jwt.", bad_workout: "Das Workout konnte nicht in das Garmin-Format umgesetzt werden." }[code] || MSG.down;
 }
 

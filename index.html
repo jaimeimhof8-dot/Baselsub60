@@ -14584,7 +14584,7 @@
       </nav>
       <div id="acct"></div>
       <!-- App-Version (gleich wie der Cache-Name in sw.js): zeigt, ob das Gerät die neueste Version ausführt -->
-      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 153</p>
+      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 155</p>
     </div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -17343,7 +17343,7 @@
         try {
           const r = await gmInvoke({ action: "status" });
           if (!r || !r.connected || S.garmin.conn) return;
-          S.garmin.conn = { name: r.name || null, at: Date.now(), ...(r.pak ? { pak: true, keyExp: r.keyExp || null } : {}) };
+          S.garmin.conn = { name: r.name || null, at: Date.now(), ...(r.pak ? { pak: true, keyExp: r.keyExp || null } : {}), send: !!r.send };
           save();
           await garminSync(true);
         } catch (_) {}
@@ -17352,10 +17352,11 @@
    auth = {apiKey, keyDays} (offizieller Personal-API-Schlüssel) oder {tokens} (Login-Server / Datei, inoffiziell) */
       async function gmStore(auth) {
         const r = await gmInvoke({ action: "connect", ...auth });
-        S.garmin.conn = { name: r.name || null, at: Date.now(), ...(r.pak ? { pak: true, keyExp: r.keyExp || null } : {}) };
+        const sendOnly = !!(auth.tokens && r.pak); // alter Login zum Schlüssel dazu: nur fürs Senden auf die Uhr
+        S.garmin.conn = { name: r.name || null, at: Date.now(), ...(r.pak ? { pak: true, keyExp: r.keyExp || null } : {}), send: !!r.send };
         S.onb.strava = S.onb.strava || Date.now();
         save();
-        gmMsg = "Verbunden. Lade Aktivitäten und Erholungswerte …";
+        gmMsg = sendOnly ? "Auf die Uhr senden ist eingerichtet." : "Verbunden. Lade Aktivitäten und Erholungswerte …";
         gmBusy = false;
         render();
         return garminSync(false);
@@ -17617,18 +17618,13 @@
       ${gmMsg ? `<p class="sub mt-2">${esc(gmMsg)}</p>` : ""}
       <div class="grid2 mt-4"><button class="btn garmin" data-act="gm-sync" ${gmBusy ? "disabled" : ""}>${gmBusy ? "Lädt …" : "Jetzt synchronisieren"}</button><button class="btn" data-act="gm-off">Trennen</button></div>
       <button class="btn ghost sm mt-2" data-act="gm-full" ${gmBusy ? "disabled" : ""}>Alles neu laden (ab Planstart)</button>
+      ${c.pak ? gmSendBox(c) : ""}
       <details class="mt-3"><summary class="sub">Erholung der letzten 14 Tage</summary>${wellTable(14)}${gmDiag()}</details></div>`
           );
         }
         if (c && c.err)
           h += `<div class="target bad">${esc(c.pak ? garmin.MSG.keyRelogin : garmin.MSG.relogin)}</div>`;
-        if (gmMfa)
-          return (
-            h +
-            `<form data-form="gm-mfa" class="mt-3"><b>Bestätigungscode</b><p class="sub mt-1">Garmin hat dir einen Code geschickt (Mail, SMS oder Authenticator-App).</p>
-    <label class="lbl" for="gm-mfa">Code</label><input type="text" id="gm-mfa" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
-    <div class="grid2 mt-3"><button type="submit" class="btn garmin">Bestätigen</button><button type="button" class="btn" data-act="gm-mfa-x">Abbrechen</button></div></form></div>`
-          );
+        if (gmMfa) return h + gmMfaForm() + `</div>`;
         h += `<form data-form="gm-key" class="mt-3"><p class="sub">Offizieller Weg über die <b>Garmin Personal API</b>: kein Passwort, nur ein Schlüssel für deine eigenen Daten.</p>
     <ol class="steps">
       <li>In Garmin Connect (Browser) <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Einstellungen → Personal API</a> öffnen.</li>
@@ -17640,20 +17636,35 @@
     ${gmMsg ? `<div class="target ${gmBusy ? "" : "bad"}">${esc(gmMsg)}</div>` : ""}
     <div class="btns"><button type="submit" class="btn garmin" ${gmBusy ? "disabled" : ""}>${gmBusy ? "Verbinde …" : "Mit Garmin verbinden"}</button></div></form>
     <details class="mt-4"><summary class="sub">Alter Weg (inoffiziell): mit Garmin-Passwort anmelden</summary>`;
-        h += `<form data-form="gm-login" class="mt-3"><p class="sub">Mit deinem Garmin-Connect-Konto anmelden. Das Passwort wird nur für die Anmeldung an Garmin weitergereicht und nirgends gespeichert. Inoffizieller Weg: Garmin kann ihn jederzeit ändern.</p>
+        return h + gmLoginForms() + `</details></div>`;
+      }
+      /* Alter Login (E-Mail + Passwort über den Login-Server, oder Token-Datei). Mit Schlüssel verbunden: nur fürs Senden auf die Uhr. */
+      function gmLoginForms() {
+        return (
+          `<form data-form="gm-login" class="mt-3"><p class="sub">Mit deinem Garmin-Connect-Konto anmelden. Das Passwort wird nur für die Anmeldung an Garmin weitergereicht und nirgends gespeichert. Inoffizieller Weg: Garmin kann ihn jederzeit ändern.</p>
     <label class="lbl" for="gm-mail">Garmin E-Mail</label><input type="email" id="gm-mail" inputmode="email" autocomplete="off" autocapitalize="off" ${gmBusy ? "disabled" : ""}>
     <label class="lbl" for="gm-pw">Garmin Passwort</label><input type="password" id="gm-pw" autocomplete="new-password" spellcheck="false" ${gmBusy ? "disabled" : ""}>
-    <div class="btns"><button type="submit" class="btn garmin" ${gmBusy ? "disabled" : ""}>${gmBusy ? "Melde an … (bis 30 s)" : "Mit Garmin anmelden"}</button></div></form>`;
-        return (
-          h +
+    <div class="btns"><button type="submit" class="btn garmin" ${gmBusy ? "disabled" : ""}>${gmBusy ? "Melde an … (bis 30 s)" : "Mit Garmin anmelden"}</button></div></form>` +
           `<details class="mt-4"><summary class="sub">Anmeldung klappt nicht? Alternative: Login am PC und Datei hochladen</summary>
     <ol class="steps">
       <li>Einmalig <b>uv</b> installieren. Windows (PowerShell):<div class="cmd"><code>powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></div><div class="sub mt-1">Mac (Terminal):</div><div class="cmd"><code>curl -LsSf https://astral.sh/uv/install.sh | sh</code></div></li>
       <li>Terminal neu öffnen, diesen Befehl ausführen und mit Garmin-E-Mail, Passwort und ggf. MFA-Code anmelden:<div class="cmd"><code>${esc(gmCmd())}</code><button class="btn sm" data-act="gm-copy">Kopieren</button></div></li>
       <li>Die erzeugte Datei <b>garmin_tokens.json</b> hier hochladen und danach auf dem PC löschen.</li>
     </ol>
-    <div class="btns"><label class="btn file">${gmBusy ? "Verbinde …" : "garmin_tokens.json hochladen"}<input type="file" accept=".json,application/json" data-file="garmin" ${gmBusy ? "disabled" : ""}></label></div></details></details></div>`
+    <div class="btns"><label class="btn file">${gmBusy ? "Verbinde …" : "garmin_tokens.json hochladen"}<input type="file" accept=".json,application/json" data-file="garmin" ${gmBusy ? "disabled" : ""}></label></div></details>`
         );
+      }
+      function gmMfaForm() {
+        return `<form data-form="gm-mfa" class="mt-3"><b>Bestätigungscode</b><p class="sub mt-1">Garmin hat dir einen Code geschickt (Mail, SMS oder Authenticator-App).</p>
+    <label class="lbl" for="gm-mfa">Code</label><input type="text" id="gm-mfa" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
+    <div class="grid2 mt-3"><button type="submit" class="btn garmin">Bestätigen</button><button type="button" class="btn" data-act="gm-mfa-x">Abbrechen</button></div></form>`;
+      }
+      /* Schlüssel verbunden: Die Personal API kann nur lesen. Senden auf die Uhr läuft über den alten Login, der hier dazukommt. */
+      function gmSendBox(c) {
+        if (c.send)
+          return `<p class="sub mt-3">✓ Auf die Uhr senden: eingerichtet (alter Login, nur dafür).</p>`;
+        if (gmMfa) return gmMfaForm();
+        return `<details class="mt-3"${gmBusy ? " open" : ""}><summary><b>Auf die Uhr senden einrichten</b></summary><p class="sub mt-2">Der Schlüssel kann nur Daten lesen. Zum Senden von Lauf-Workouts auf die Uhr einmal zusätzlich mit dem alten Garmin-Login anmelden. Die Daten kommen weiter über den Schlüssel.</p>${gmLoginForms()}</details>`;
       }
       function vStrava() {
         const tok = stTok();
@@ -25626,7 +25637,11 @@
               `${r.scheduled ? "Für " + shortDay(i) + " im Garmin-Kalender eingeplant" : "In Garmin Connect angelegt, aber NICHT eingeplant (Garmin-Antwort: " + (r.scheduleError || "unbekannt") + ")"} – Uhr synchronisieren${skipped.length ? " · " + skipped.length + " Zeile(n) nicht übertragen" : ""}`,
             );
           } catch (e) {
-            toast(gmErr(e));
+            if (e.code === "send_login" && S.garmin.conn) {
+              S.garmin.conn = { ...S.garmin.conn, send: false };
+              save();
+            }
+            toast(gmErr(e), true);
           }
           t.disabled = false;
           return render();

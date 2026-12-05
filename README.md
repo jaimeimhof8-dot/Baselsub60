@@ -4,26 +4,26 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 
 ## Stand
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten: Plan, Tests, Rennprognose, Garmin/Strava-Abgleich.
-- **Gerade dran:** Garmin Personal API läuft (05.12.): Jaime verbunden mit Schlüssel (1 Jahr gültig), Abgleich ohne Fehler. Datenabrufe vom Supabase-Server klappen also, nur der Schlüssel-Tausch muss über Vercel (`api/garmin-exchange.js`). Erster Abgleich: Aktivitätenliste ok, Erholung ok (HRV, Body Battery, Ruhepuls, Schlaf, Schritte; 60 Tage), Training Readiness «leer». Runden/Zeitreihen noch nicht geprüft (keine neue Einheit nötig gewesen). Nächster Schritt: nach der nächsten Trainingseinheit prüfen, ob Runden (`/splits`) und Zeitreihe (`/details`) kommen (`garmin.series` in plan_state: ok/err); Jimoh auf Schlüssel umstellen.
+- **Gerade dran:** «Auf Uhr senden» über den alten Login, Daten weiter über den Schlüssel. Server (Edge Function `garmin` v24) und App v155 sind live.
+  Nächster Schritt: Jaime meldet sich in der App unter Menü → Strava / Garmin → «Auf die Uhr senden einrichten» mit dem alten Login an, dann beim Sonntagslauf «Auf Uhr senden» tippen und Protokoll prüfen (`garmin fehler` in function_logs).
 - **Fertig:**
-  - 05.12. v154: «Auf Uhr senden» fehlte in der neuen Tageskarte (Heute, «Als Nächstes»), jetzt drin. Senden über den Schlüssel noch nicht getestet.
-  - 05.12. Jaime per Garmin-Schlüssel verbunden, erster Abgleich ohne Fehler.
-  - 05.12. Garmin-Tausch über Vercel: `api/garmin-exchange.js` + Edge Function v23, Geheimwort gesetzt, Probe entfernt.
-  - 05.12. Edge Function `garmin` v20/v21: genaue Fehler im Protokoll (`garmin fehler {…}` in function_logs), User-Agent wie Python-Vorlage (half nicht). Lokal = live, alles gepusht.
-  - 05.12. v153 live: Schlüssel-Eingabe in der App (Menü → Strava / Garmin → «Trennen» → Schlüssel einfügen), Gültigkeit 30–365 Tage.
-  - 05.12. v148–v152: Team-Test-Zeiten, Team/Solo getrennt, Tempo-Vorschlag nach Lauftest (`src/tempo.js`).
+  - 05.12. Edge Function `garmin` v24 hochgeladen (Schlüssel für Daten, alter Login als `tok.send` fürs Senden), danach App v155 (sw.js + «App-Version 155») gepusht.
+  - 05.12. Ursache gefunden: Die Personal API kann nur lesen. Workout anlegen gibt 404 (die App zeigte «Garmin nicht erreichbar»). Jaimes alter Login wurde beim Umstieg auf den Schlüssel überschrieben (eine Zeile pro Person in `garmin_tokens`).
+  - 05.12. v154 live: «Auf Uhr senden» fehlte in der neuen Tageskarte (`s7HeroHtml`, Heute / «Als Nächstes»), jetzt über `watchRow()` drin. Im Browser bestätigt.
+  - 05.12. Jaime per Garmin-Schlüssel verbunden, Datenabgleich ohne Fehler. Tausch über Vercel (`api/garmin-exchange.js`).
 - **Offen / nächste Schritte:**
-  1. Nach der nächsten Einheit: Runden, Zeitreihe und Pulszonen über die Personal API prüfen. Training Readiness ist «leer» (nicht freigegeben oder anderes Format?). Ruhepuls/Schlaf: Werte in der App auf Plausibilität prüfen (Format war geraten, `reduceWell`).
-  2. Jimoh in der App auf Schlüssel umstellen (Menü → Strava / Garmin → Trennen → Schlüssel). Danach `garmin-login/`, `garmin-login.py` und `supabase/garmin-cron.sql` abbauen.
-  3. App: «Garmin nicht erreichbar» erscheint bei jedem unerwarteten Fehler – Meldung bei Garmin-500 ehrlicher machen.
-  4. Auf beiden Handys v153 bestätigen, Tempo-Karte prüfen (Di 8.12. 10×400 m), Lauftest Tag 78 (Di 29.12.). Faktor 1,05 an erster Simulation ab 85 % prüfen.
+  1. Siehe «Gerade dran» (echter Sende-Test).
+  2. Nach der nächsten Einheit: Runden, Zeitreihe und Pulszonen über die Personal API prüfen. Training Readiness ist «leer».
+  3. Jimoh auf Schlüssel umstellen. Sein alter Login bleibt dabei automatisch als Sende-Zugang (`withKey`). `garmin-login/` darum **nicht** abbauen, er wird fürs Senden gebraucht.
+  4. Auf beiden Handys die neue Version bestätigen (App einmal ganz schliessen).
 - **Entscheidungen & Fallstricke:**
-  - Jaime: Personal-API-Schlüssel (seit 05.12., Anzeigename «Personal API», weil Garmin das Profil nicht freigibt). Jimoh: noch alter Login (Token-Datei + Cron).
-  - Der User hat den Vercel-Test und das Hochladen/Pushen dafür erlaubt (05.12.). Deploys der Edge Function brauchen jeweils seine Freigabe (Sicherheitsprüfung blockt sonst).
-  - Garmin erlaubt keine Browser-Anfragen (CORS 403) → App kann nicht direkt tauschen. Schlüssel nie in den Chat: Tests per `read -rs` im Terminal (nicht `pbpaste`, Zwischenablage wird vom Befehl überschrieben).
-  - Kein Node/Deno auf dem Mac, Tests mit jsc + Shims. Edge Functions über Supabase-MCP `deploy_edge_function` (alle 3 Dateien, `verify_jwt` false). Supabase-Projekt `mwhbjrulzxiwtjvcwojo`; Konten `2fd86f84…` = Jaime, `59da2c40…` = Jimoh. Push auf `main` = sofort live.
-  - Bei App-Release `sw.js` (C = "hyrox-vNNN") UND «App-Version NNN» in `index.html` (id="appv") hochzählen. Team-Zeiten nie in Solo-Benchmarks; Tempos nur nach Testtagen, max. 3 s/km.
-- **Wichtige Dateien:** `baselsub60/api/garmin-exchange.js`, `test/garmin-exchange.test.js`, `baselsub60/supabase/functions/garmin/index.ts`, `baselsub60/src/garmin.js`, `baselsub60/index.html` (garminCard, garminKey, gmStore), `baselsub60/garmin-login/` (alter Login-Server auf Vercel), `baselsub60/SETUP.md`, `baselsub60/README.md` («Hat nicht funktioniert»).
+  - Vom User entschieden (05.12.): Schlüssel (Personal API) für die Daten, alter Login nur fürs Senden auf die Uhr. Der alte Login liegt verschlüsselt als `tok.send` im selben `garmin_tokens`-Eintrag, und der Cron `refresh-all` erneuert ihn mit.
+  - Server zuerst, App danach: Die neue App mit dem alten Server würde den Schlüssel durch den alten Login ersetzen.
+  - Edge-Function-Deploy und DB-Lesen per MCP blockt die Sicherheitsprüfung ohne ausdrückliche Freigabe des Users, also vorher fragen.
+  - Der Plan liegt in `shared_plan` (team «basel»), Läufe im Format «6 km Zone 2 @ 5:20/km». Werden die Schritte erkannt (`planSteps`), erscheint der Knopf. Am 05.12. war Stationstag, deshalb kein Knopf.
+  - Kein Node/Deno auf dem Mac, Tests mit jsc + Shims (`checkModuleSyntax` für das Modul-Skript in index.html). Supabase-Projekt `mwhbjrulzxiwtjvcwojo`; `2fd86f84…` = Jaime, `59da2c40…` = Jimoh. Push auf `main` = sofort live.
+  - Bei App-Release `sw.js` UND «App-Version» in `index.html` hochzählen (bei v154 vergessen, Anzeige steht auf 153).
+- **Wichtige Dateien:** `baselsub60/supabase/functions/garmin/index.ts`, `baselsub60/supabase/functions/garmin/tokens.js`, `baselsub60/test/garmin-tokens.test.js`, `baselsub60/src/garmin.js`, `baselsub60/index.html` (garminCard, gmSendBox, gmLoginForms, gmStore, watchRow, gm-push), `baselsub60/garmin-login/`, `baselsub60/README.md` («Hat nicht funktioniert»).
 
 ## Status
 - Live: https://baselsub60.vercel.app (Vercel, deployt automatisch bei Push auf `main`).
@@ -50,6 +50,7 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 | `SETUP.md` | Einrichtung von Supabase, Strava, Garmin, Coach, Push |
 
 ## Hat nicht funktioniert
+- Workout auf die Uhr senden über den Personal-API-Schlüssel (05.12.): Garmin antwortet 404, die Personal API kann nur lesen (auch Garmins Python-Vorlage kennt nur GET). → Senden über den alten Login (`tok.send`).
 _Damit Claude dieselben Fehler nicht wiederholt. Format: Was versucht → warum gescheitert → was stattdessen._
 - Runden am Stationen-Test «ungefähr» zuordnen: ergab falsche Werte (Push 2:01 als Pause). Jetzt: nur bei eindeutigem Wechsel, sonst gar nicht (v147/v149).
 - Team-Test mit Solo-Test vergleichen: falsche Coach-Analyse. Team nur mit Team vergleichen (v150).

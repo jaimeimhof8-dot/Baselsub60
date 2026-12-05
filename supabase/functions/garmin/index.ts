@@ -18,11 +18,14 @@
 //       {action: "sync", from, to}               → {acts: [...], well: {datum: {...}}, name}
 //       {action: "steps", from?, to?}            → {steps: {datum: Anzahl}}  (nur Tagesschritte)
 //       {action: "push-workout", name, steps, date?} → {workoutId, scheduled}  (Lauf-Workout in Garmin Connect anlegen, optional auf den Tag legen)
+//       Die Personal API kann nur lesen (Workout anlegen = 404, 05.12.2026). Darum: Schlüssel für Daten, alter Login (tok.send) nur fürs Senden.
+//       Schlüssel ohne alten Login → {error: "send_login"}.
 //       {action: "disconnect"}                   → {ok}
 //       {action: "refresh-all"} + x-cron-secret  → {refreshed, failed}
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { normalizeAct, normalizeLaps, reduceSeries, reduceWell, reduceZones, relevant } from "./reduce.js";
 import { buildWorkout } from "./workout.js";
+import { canSend, putSend, sendTok, withKey, withLogin } from "./tokens.js";
 
 const KEY = Deno.env.get("GARMIN_TOKEN_KEY") ?? "";
 const CRON = Deno.env.get("GARMIN_CRON_SECRET") ?? "";
@@ -53,7 +56,7 @@ const NATIVE = {
 };
 
 // pak = offizieller Personal-API-Schlüssel (apiKey); rexp = Ablauf des Schlüssels (laut Auswahl beim Eintragen, sonst unbekannt = 0)
-type Tok = { access: string; refresh: string; clientId: string; exp: number; rexp: number; name?: string; full?: string; pak?: boolean; apiKey?: string };
+type Tok = { access: string; refresh: string; clientId: string; exp: number; rexp: number; name?: string; full?: string; pak?: boolean; apiKey?: string; send?: Tok };
 const host = (t: Tok) => (t.pak ? PAPI : API);
 // Personal API: wie die offizielle Python-Vorlage (requests) anfragen. Vermutung 05.12.: Garmin antwortet dem Server sonst mit 500 (vom Mac aus klappt derselbe Schlüssel)
 const PAK_UA = { "User-Agent": "python-requests/2.32.3" };
@@ -301,11 +304,17 @@ async function refreshAll(db: Admin) {
   const { data } = await db.from("garmin_tokens").select("user_id, data").lt("access_exp", soon);
   let refreshed = 0, failed = 0;
   for (const row of data || []) {
-    try { await store(db, row.user_id, await refresh(await open(row.data))); refreshed++; }
-    catch (e) {
-      failed++;
-      await db.from("garmin_tokens").update({ last_error: (e as { code?: string }).code || "error", updated_at: new Date().toISOString() }).eq("user_id", row.user_id);
+    let tok: Tok, err: string | null = null;
+    try { tok = await open(row.data); } catch (_) { failed++; continue; }
+    try { tok = { ...(await refresh(tok)), send: tok.send }; }
+    catch (e) { err = (e as { code?: string }).code || "error"; }
+    // Alten Login (nur fürs Senden) mit erneuern, sonst reisst seine Refresh-Kette nach 30 Tagen ab
+    if (tok.pak && tok.send) {
+      try { tok = { ...tok, send: await refresh(tok.send) }; }
+      catch (e) { console.error("garmin fehler", JSON.stringify({ action: "refresh-send", code: (e as { code?: string }).code || "error" })); }
     }
+    try { await store(db, row.user_id, tok, err); if (err) failed++; else refreshed++; }
+    catch (_) { failed++; }
   }
   return { refreshed, failed };
 }
@@ -346,8 +355,10 @@ Deno.serve(async (req) => {
       try { ctx = { tok: await exchange(base), dirty: true }; }
       catch (e) { if ((e as { code?: string }).code === "relogin") return json({ error: "bad_key" }, 400); throw e; }
       await profile(ctx);
+      const prev = await load(db, uid).catch(() => null);
+      ctx.tok = withKey(ctx.tok, prev?.tok) as Tok;
       await store(db, uid, ctx.tok);
-      return json({ connected: true, name: ctx.tok.full || ctx.tok.name || null, pak: true, keyExp: ctx.tok.rexp || null });
+      return json({ connected: true, name: ctx.tok.full || ctx.tok.name || null, pak: true, keyExp: ctx.tok.rexp || null, send: canSend(ctx.tok) });
     }
     if (body.action === "connect") {
       const t = body.tokens as Record<string, unknown> | undefined;
@@ -358,8 +369,13 @@ Deno.serve(async (req) => {
       const ctx = { tok: await refresh({ access: t.di_token as string, refresh: t.di_refresh_token as string, clientId: t.di_client_id, exp: 0, rexp: 0 }), dirty: true };
       const p = await api(ctx, "/userprofile-service/socialProfile") as Record<string, string> | null;
       ctx.tok.name = p?.displayName; ctx.tok.full = p?.fullName;
-      await store(db, uid, ctx.tok);
-      return json({ connected: true, name: ctx.tok.full || ctx.tok.name || null });
+      // Schon mit Schlüssel verbunden: der Login wird nur der Sende-Zugang, Daten bleiben beim Schlüssel
+      const prev = await load(db, uid).catch(() => null);
+      const tok = withLogin(ctx.tok, prev?.tok) as Tok;
+      await store(db, uid, tok);
+      return json(tok.pak
+        ? { connected: true, name: tok.full || tok.name || null, pak: true, keyExp: tok.rexp || null, send: true }
+        : { connected: true, name: tok.full || tok.name || null, send: true });
     }
     if (body.action === "disconnect") {
       await db.from("garmin_tokens").delete().eq("user_id", uid);
@@ -368,7 +384,7 @@ Deno.serve(async (req) => {
     const row = await load(db, uid);
     if (body.action === "status") {
       return json(row ? { connected: true, name: row.tok.full || row.tok.name || null, refreshExp: row.tok.rexp, lastError: row.lastError,
-        pak: !!row.tok.pak, keyExp: row.tok.pak ? row.tok.rexp || null : null }
+        pak: !!row.tok.pak, keyExp: row.tok.pak ? row.tok.rexp || null : null, send: canSend(row.tok) }
         : { connected: false });
     }
     if (body.action === "sync") {
@@ -416,8 +432,11 @@ Deno.serve(async (req) => {
       let workout;
       try { workout = buildWorkout(body.name as string, body.steps as unknown[]); }
       catch (_) { return json({ error: "bad_workout" }, 400); }
-      const ctx = { tok: row.tok, dirty: false };
+      const st = sendTok(row.tok) as Tok | null;
+      if (!st) return json({ error: "send_login" }, 400);
+      const ctx = { tok: st, dirty: false };
       try {
+        if (ctx.tok.exp - Date.now() < 300000) { ctx.tok = await refresh(ctx.tok); ctx.dirty = true; }
         const made = await apiPost(ctx, "/workout-service/workout", workout) as { workoutId?: number } | null;
         if (!made?.workoutId) throw fail("garmin_down");
         let scheduled = false, scheduleError: string | null = null;
@@ -428,10 +447,12 @@ Deno.serve(async (req) => {
             scheduleError = String((e as { status?: number }).status || (e as { code?: string }).code || "fehler");
           }
         }
-        if (ctx.dirty) await store(db, uid, ctx.tok);
+        if (ctx.dirty) await store(db, uid, putSend(row.tok, ctx.tok) as Tok);
         return json({ workoutId: made.workoutId, scheduled, scheduleError, date: isDate(body.date) ? body.date : null });
       } catch (e) {
-        if (ctx.dirty) await store(db, uid, ctx.tok, (e as { code?: string }).code || "error").catch(() => {});
+        if (ctx.dirty) await store(db, uid, putSend(row.tok, ctx.tok) as Tok, row.lastError).catch(() => {});
+        // Alter Login abgelaufen, Schlüssel aber gültig: nur das Senden neu einrichten
+        if (row.tok.pak && (e as { code?: string }).code === "relogin") throw fail("send_login", 401, "send relogin");
         throw e;
       }
     }
@@ -440,6 +461,6 @@ Deno.serve(async (req) => {
     const code = (e as { code?: string }).code || "garmin_down";
     const x = e as { status?: number; detail?: string };
     console.error("garmin fehler", JSON.stringify({ action: body?.action, code, status: x.status || 0, detail: x.detail || String(e).slice(0, 200) }));
-    return json({ error: code }, code === "relogin" ? 401 : code === "rate" ? 429 : code === "not_allowed" ? 403 : 502);
+    return json({ error: code }, code === "relogin" || code === "send_login" ? 401 : code === "rate" ? 429 : code === "not_allowed" ? 403 : 502);
   }
 });

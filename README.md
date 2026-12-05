@@ -4,9 +4,10 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 
 ## Stand
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten: Plan, Tests, Rennprognose, Garmin/Strava-Abgleich.
-- **Gerade dran:** Läufe automatisch auf die Uhr (v157, Entwurf `docs/superpowers/specs/2026-12-05-auto-senden-design.md`). Code fertig und getestet; Server-Deploy (delete-workout) und Push stehen an. Danach: App öffnen, Garmin-Kalender der nächsten 7 Tage prüfen.
+- **Gerade dran:** Läufe automatisch auf die Uhr (v157, Entwurf `docs/superpowers/specs/2026-12-05-auto-senden-design.md`). Server `garmin` v25 und App v157 live (05.12.). Offen: App öffnen, Garmin-Kalender der nächsten 7 Tage prüfen.
   Bewusst offen (klein): Knopf von Hand während die Automatik denselben Tag sendet → evtl. doppelt; Antwort von Garmin geht verloren → doppelt; render() nach Auto-Senden kann ein Eingabefeld stören; 403 beim Löschen schaltet Senden ab.
 - **Fertig:**
+  - 05.12. v157: Läufe automatisch auf die Uhr (heute bis +6 Tage, nach jedem Garmin-Abgleich; ersetzen/löschen bei Änderungen; Leiter erkannt). Schalter in der Garmin-Karte.
   - 05.12. «Auf Uhr senden» klappt (Jaime, 22:12): Daten über den Schlüssel, Senden über den alten Login (`tok.send`).
   - 05.12. v156: Warn-Hinweise bleiben länger stehen (bis 15 s) und lassen sich antippen.
   - 05.12. Edge Function `garmin` v24 hochgeladen (Schlüssel für Daten, alter Login als `tok.send` fürs Senden), danach App v155 (sw.js + «App-Version 155») gepusht.

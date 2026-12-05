@@ -17349,26 +17349,34 @@
           { steps, skipped } = planSteps(p);
         return { iso: isoI(i), name: `HYROX ${p ? p.t : ""}`.slice(0, 80), steps, skipped, run: !!p && p.k === "lauf" && steps.length > 0 };
       }
+      function gmSentSet(iso, v) {
+        const m = (S.garmin.sent = S.garmin.sent || {});
+        if (v) m[iso] = v;
+        else delete m[iso];
+      }
       let gmAutoBusy = false,
         gmAutoWarned = false;
       async function gmAutoSend() {
-        if (gmAutoBusy || !gmCanSend() || S.garmin.auto === false || navigator.onLine === false) return;
+        // Simuliertes Datum (?heute=): nie echte Workouts auf die echte Uhr
+        if (SIM || gmAutoBusy || !gmCanSend() || S.garmin.auto === false || navigator.onLine === false) return;
         gmAutoBusy = true;
         const days = [];
         for (let i = Math.max(0, TODAY); i <= Math.min(LAST, TODAY + 6); i++) days.push(gmWorkout(i));
-        const sent = (S.garmin.sent = S.garmin.sent || {}),
-          plan = autoPlan({ days, sent, today: isoI(TODAY) });
+        const plan = autoPlan({ days, sent: S.garmin.sent || {}, today: isoI(TODAY) });
         let changed = plan.drop.length > 0;
-        for (const iso of plan.drop) delete sent[iso];
+        for (const iso of plan.drop) gmSentSet(iso, null);
         try {
+          // Nach jedem await frisch in S schreiben: der Cloud-Abgleich kann S inzwischen ersetzt haben
           for (const d of plan.del) {
             await gmInvoke({ action: "delete-workout", workoutId: d.id });
-            delete sent[d.iso];
+            gmSentSet(d.iso, null);
             changed = true;
           }
           for (const s of plan.send) {
             const r = await gmInvoke({ action: "push-workout", name: s.name, date: s.iso, steps: s.steps });
-            sent[s.iso] = { id: r.workoutId, fp: s.fp };
+            // Angelegt, aber nicht im Kalender: wieder löschen und beim nächsten Abgleich neu versuchen
+            if (!r.scheduled) await gmInvoke({ action: "delete-workout", workoutId: r.workoutId });
+            else gmSentSet(s.iso, { id: r.workoutId, fp: s.fp });
             changed = true;
           }
         } catch (e) {
@@ -25684,11 +25692,11 @@
           t.disabled = true;
           try {
             const w = gmWorkout(i),
-              sent = (S.garmin.sent = S.garmin.sent || {});
+              old = (S.garmin.sent || {})[w.iso];
             // Ältere Fassung desselben Tags zuerst aus dem Garmin-Kalender nehmen
-            if (sent[w.iso]) {
-              await gmInvoke({ action: "delete-workout", workoutId: sent[w.iso].id });
-              delete sent[w.iso];
+            if (old) {
+              await gmInvoke({ action: "delete-workout", workoutId: old.id });
+              gmSentSet(w.iso, null);
             }
             const r = await gmInvoke({
               action: "push-workout",
@@ -25697,7 +25705,7 @@
               steps,
             });
             // Nur vollständig erkannte Läufe merken: teilweise erkannte würde die Automatik sonst wieder löschen
-            if (!skipped.length) sent[w.iso] = { id: r.workoutId, fp: fingerprint(w.name, w.steps) };
+            if (!skipped.length && r.scheduled) gmSentSet(w.iso, { id: r.workoutId, fp: fingerprint(w.name, w.steps) });
             save();
             gmSent.set(i, !!r.scheduled);
             toast(

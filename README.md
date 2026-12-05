@@ -4,7 +4,8 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 
 ## Stand
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten: Plan, Tests, Rennprognose, Garmin/Strava-Abgleich.
-- **Gerade dran:** nichts offen. Nächstes siehe «Offen».
+- **Gerade dran:** Läufe automatisch auf die Uhr (v157, Entwurf `docs/superpowers/specs/2026-12-05-auto-senden-design.md`). Code fertig und getestet; Server-Deploy (delete-workout) und Push stehen an. Danach: App öffnen, Garmin-Kalender der nächsten 7 Tage prüfen.
+  Bewusst offen (klein): Knopf von Hand während die Automatik denselben Tag sendet → evtl. doppelt; Antwort von Garmin geht verloren → doppelt; render() nach Auto-Senden kann ein Eingabefeld stören; 403 beim Löschen schaltet Senden ab.
 - **Fertig:**
   - 05.12. «Auf Uhr senden» klappt (Jaime, 22:12): Daten über den Schlüssel, Senden über den alten Login (`tok.send`).
   - 05.12. v156: Warn-Hinweise bleiben länger stehen (bis 15 s) und lassen sich antippen.
@@ -22,7 +23,7 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
   - Server zuerst, App danach: Die neue App mit dem alten Server würde den Schlüssel durch den alten Login ersetzen.
   - Edge-Function-Deploy und DB-Lesen per MCP blockt die Sicherheitsprüfung ohne ausdrückliche Freigabe des Users, also vorher fragen.
   - Der Plan liegt in `shared_plan` (team «basel»), Läufe im Format «6 km Zone 2 @ 5:20/km». Werden die Schritte erkannt (`planSteps`), erscheint der Knopf. Am 05.12. war Stationstag, deshalb kein Knopf.
-  - Kein Node/Deno auf dem Mac, Tests mit jsc + Shims (`checkModuleSyntax` für das Modul-Skript in index.html). Supabase-Projekt `mwhbjrulzxiwtjvcwojo`; `2fd86f84…` = Jaime, `59da2c40…` = Jimoh. Push auf `main` = sofort live.
+  - Kein Node/Deno auf dem Mac, Tests mit `dev/jsc-test.sh test/<datei>.test.js` (jsc + Shim) (`checkModuleSyntax` für das Modul-Skript in index.html). Supabase-Projekt `mwhbjrulzxiwtjvcwojo`; `2fd86f84…` = Jaime, `59da2c40…` = Jimoh. Push auf `main` = sofort live.
   - Bei App-Release `sw.js` UND «App-Version» in `index.html` hochzählen (bei v154 vergessen, Anzeige steht auf 153).
 - **Wichtige Dateien:** `baselsub60/supabase/functions/garmin/index.ts`, `baselsub60/supabase/functions/garmin/tokens.js`, `baselsub60/test/garmin-tokens.test.js`, `baselsub60/src/garmin.js`, `baselsub60/index.html` (garminCard, gmSendBox, gmLoginForms, gmStore, watchRow, gm-push), `baselsub60/garmin-login/`, `baselsub60/README.md` («Hat nicht funktioniert»).
 

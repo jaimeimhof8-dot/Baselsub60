@@ -59,6 +59,8 @@ export function mergeState(base, local, remote) {
       const bg = isObj(b.garmin) ? b.garmin : {};
       v = { ...pick(bg, local.garmin, remote.garmin, localNewer),
         well: mergeMap(bg.well, local.garmin.well, remote.garmin.well, localNewer),
+        // Was schon auf der Uhr ist ({datum: {id, fp}}), pro Tag zusammenführen – sonst sendet ein zweites Gerät doppelt
+        ...(local.garmin.sent || remote.garmin.sent ? { sent: mergeMap(bg.sent, local.garmin.sent, remote.garmin.sent, localNewer) } : {}),
         at: Math.max(local.garmin.at || 0, remote.garmin.at || 0) };
     } else v = pick(b[k], local[k], remote[k], localNewer);
     if (v !== undefined) out[k] = v;

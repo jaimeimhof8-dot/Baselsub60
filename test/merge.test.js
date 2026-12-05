@@ -99,3 +99,11 @@ test("Ausgelassene Übungen (xs) beider Geräte bleiben erhalten", () => {
   const m = mergeState(base, phone, laptop);
   assert.deepEqual(Object.keys(m.xs).sort(), ["2026-10-12|2", "2026-10-13|0"]);
 });
+
+test("garmin.sent wird pro Tag zusammengeführt (zwei Geräte, kein doppeltes Workout)", () => {
+  const base = { _t: 1, garmin: { well: {}, at: 1, sent: {} } };
+  const phone = { _t: 2, garmin: { well: {}, at: 2, sent: { "2026-12-09": { id: 1, fp: "a" } } } };
+  const laptop = { _t: 3, garmin: { well: {}, at: 3, diag: { x: 1 }, sent: {} } };
+  assert.deepEqual(mergeState(base, laptop, phone).garmin.sent, { "2026-12-09": { id: 1, fp: "a" } });
+  assert.deepEqual(mergeState(base, phone, laptop).garmin.sent, { "2026-12-09": { id: 1, fp: "a" } });
+});

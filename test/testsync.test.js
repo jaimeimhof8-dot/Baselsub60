@@ -86,3 +86,16 @@ test("Team-Test: Teamzeiten statt Solo-Werte, Uhr-Splits je Zeile addiert", asyn
   assert.equal(part.entry, null);
   assert.equal(part.missing.length, 7);
 });
+
+test("Re-Test 05.12.2026: Uhr-Runden wechseln Station/Pause ab, Stoppuhr mit Hundertsteln", async () => {
+  const { testLapTimes } = await import("../src/testsync.js");
+  const steps = [];
+  for (let r = 0; r < 8; r++) { if (r) steps.push({ kind: "rest" }); steps.push({ kind: "station" }); }
+  const laps = [211, 121, 69, 123, 158, 126, 109, 121, 214, 120, 104, 120, 174, 144, 185, 10].map((t) => ({ t }));
+  assert.deepEqual(testLapTimes(laps, steps).times.filter((_, k) => !(k % 2)), [211, 69, 158, 109, 214, 104, 174, 185]);
+  assert.equal(testLapTimes(laps.slice(0, 9), steps), null); // passt nicht eindeutig: nichts raten
+  assert.deepEqual(timesIn("3:29:86 1:01:33 3:29.86"), [210, 61, 210]);
+  const f = extractTests(teamTest, ["3:29:86", "202 kg · 1:01", "2:37:94", "1:54:29", "3:32:77", "1:43:06", "2:53:36", "3:29:09"]);
+  assert.equal(f.team[1], "1:01"); // frisch schneller als im Rennen: nicht als unplausibel verwerfen
+  assert.equal(Object.keys(f.team).length, 8);
+});

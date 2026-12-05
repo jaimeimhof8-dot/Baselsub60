@@ -14584,7 +14584,7 @@
       </nav>
       <div id="acct"></div>
       <!-- App-Version (gleich wie der Cache-Name in sw.js): zeigt, ob das Gerät die neueste Version ausführt -->
-      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 146</p>
+      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 147</p>
     </div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -14697,6 +14697,8 @@
         isTeamStationTest,
         teamTestEntry,
         stationIndex,
+        testLapTimes,
+        timesIn,
       } from "./src/testsync.js";
       import {
         openItems,
@@ -15385,7 +15387,7 @@
         else row("wait", "Plan: noch nicht übernommen");
         // Vorschau bei unsicherer Zuordnung: sichere Schritte stehen fest, unsichere trägt der Nutzer nur nach Bestätigung ein
         let prev = "";
-        if (isPlan && steps && steps.length && a.laps && a.laps.length && !alignSplits(a.laps, steps).times) {
+        if (isPlan && steps && steps.length && a.laps && a.laps.length && !steps.test && !alignSplits(a.laps, steps).times) {
           const dp = alignLaps(a.laps, steps);
           if (dp && dp.sure.some((x) => x === false)) {
             const li = steps
@@ -23178,6 +23180,7 @@
           if (out.length) out.push({ j: out[out.length - 1].j, kind: "rest", tp: "Pause", name: "Erholen", sub: "volle Erholung", goal: 0, skipVal: true });
           out.push({ j, kind: "station", tp: "Station", name, sub: "", goal: ziel ? parseT(ziel[1]) : review.RACE_MODEL.stations[r] });
         });
+        out.test = true;
         return out.length >= 2 ? out : null;
       }
       function s7SpRules(p) {
@@ -23391,7 +23394,14 @@
           if (onlyEmpty && String(S.val[id] || "").trim()) continue;
           // Steht in der Zeile etwas anderes als Zeiten (z. B. «202 kg» von Hand), nie überschreiben: das ist ein Eintrag, keine Uhr-Zeit
           const cur = String(S.val[id] || "").trim();
-          if (cur && !cur.split(" · ").every((x) => /^(\d{1,2}:\d\d|–)$/.test(x.trim()))) continue;
+          if (cur && !cur.split(" · ").every((x) => /^(\d{1,2}:\d\d|–)$/.test(x.trim()))) {
+            // Stationen-Test: Gewicht ohne Zeit («202 kg») bleibt stehen, die Uhr-Zeit kommt dahinter («202 kg · 1:09»)
+            if (steps.test && !timesIn(cur).length && arr.length === 1 && arr[0] != null) {
+              S.val[id] = cur + " · " + mmss(arr[0]);
+              n++;
+            }
+            continue;
+          }
           // Hat die Uhr für einen Teil der Zeile keine sichere Zeit, bleibt der bisherige Wert dieses Teils (z. B. Handeintrag) stehen
           const old = String(S.val[id] || "").split(" · ").map((x) => x.trim());
           S.val[id] = arr.map((x, q) => (x != null ? mmss(x) : old[q] && old[q] !== "–" && arr.length === old.length ? old[q] : "–")).join(" · ");
@@ -23407,6 +23417,14 @@
       /* Lap-Runden der Uhr (Garmin/Strava) den Plan-Schritten zuordnen: Treffer {times, hr, mode, act} oder null */
       function watchSplitsFor(i, steps) {
         const acts = actsOf(i).filter((a) => a.laps && a.laps.length);
+        // Stationen-Test: Runden wechseln Station/Pause ab, eindeutig nur bei passender Rundenzahl
+        if (steps.test) {
+          for (const a of acts) {
+            const r = testLapTimes(a.laps, steps);
+            if (r) return { ...r, act: a };
+          }
+          return null; // am Testtag nicht raten: dann Zeiten von Hand
+        }
         for (const a of acts) {
           const r = alignSplits(a.laps, steps);
           if (r.times) return { ...r, act: a };

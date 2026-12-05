@@ -18,11 +18,12 @@ const STATION_RE = [/ski/i, /sled push|schlitten.*schieb/i, /sled pull|schlitten
 export const stationIndex = (text) => STATION_RE.findIndex((re) => re.test(String(text || "")));
 
 /** Alle Zeiten "m:ss" in einem Eintrag, als Sekunden ("3:52 3:55, 3:50/3:58" → [232, 235, 230, 238]).
- * Auf der Handytastatur auch "3.52", "3,52" oder "3'52" (Punkt, Komma, Apostroph statt Doppelpunkt). */
+ * Auf der Handytastatur auch "3.52", "3,52" oder "3'52" (Punkt, Komma, Apostroph statt Doppelpunkt).
+ * Stoppuhr mit Hundertsteln "3:29:86" oder "3:29.86" = 3:29,86 → gerundet 210 s (kein h:mm:ss: so lange dauert keine Station und kein km). */
 export const timesIn = (v) =>
-  [...String(v || "").matchAll(/(?<!\d|\d[.,:])(\d{1,2})[:.,'′’](\d{2})(?!\d|[.,:]\d)/g)]
+  [...String(v || "").matchAll(/(?<!\d|\d[.,:])(\d{1,2})[:.,'′’](\d{2})(?:[:.,](\d{2}))?(?!\d|[.,:]\d)/g)]
     .filter((m) => +m[2] < 60)
-    .map((m) => +m[1] * 60 + +m[2]);
+    .map((m) => Math.round(+m[1] * 60 + +m[2] + (m[3] ? +m[3] / 100 : 0)));
 
 /**
  * Testwerte aus den Einträgen einer Einheit.
@@ -45,7 +46,7 @@ export function extractTests(day, vals) {
     (day.i || []).forEach((t, j) => {
       const r = stationIndex(t), T = timesIn(String(vals[j] || "").replace(/–/g, ""));
       if (r < 0 || !T.length || r in team) return;
-      const s = T.reduce((a, b) => a + b, 0), c = checkTeamStation(r, s);
+      const s = T.reduce((a, b) => a + b, 0), c = checkTeamStation(r, s, true);
       if (c.ok) team[r] = mmss(s);
       else rejected.push({ label: STATION_NAMES[r], raw: mmss(s), reason: c.reason });
     });
@@ -100,4 +101,28 @@ export function teamTestEntry(found) {
   const team = (found && found.team) || {};
   const missing = STATION_NAMES.filter((_, r) => !team[r]);
   return { entry: missing.length ? null : { i: 1, st: STATION_NAMES.map((_, r) => team[r]), fresh: true, src: "test" }, missing };
+}
+
+/**
+ * Uhr-Runden eines Stationen-Tests den Schritten zuordnen. steps = Station, Pause, Station, … (wie testSteps in index.html).
+ * Am Testtag drückt man die Runde bei jedem Wechsel: Runden wechseln Station/Pause ab. Nur dann eindeutig, sonst null
+ * (lieber nichts als falsch). Kurze Schlussrunden (< 30 s, Uhr gestoppt) und eine Auslauf-/Schlussrunde nach der letzten Station zählen nicht.
+ * @returns {{times: (number|null)[], hr: (number|null)[], mode: "test"}|null}
+ */
+export function testLapTimes(laps, steps) {
+  const n = (steps || []).length, nW = (steps || []).filter((s) => s.kind === "station").length;
+  if (!nW || !steps.every((s, k) => s.kind === (k % 2 ? "rest" : "station"))) return null;
+  const L = (laps || []).filter((l) => l && +l.t > 0).map((l) => ({ t: Math.round(+l.t), hr: l.hr || null }));
+  while (L.length && L[L.length - 1].t < 30) L.pop();
+  let times, hr;
+  if (L.length === n || L.length === n + 1) {
+    times = L.slice(0, n).map((l) => l.t);
+    hr = L.slice(0, n).map((l) => l.hr);
+  } else if (L.length === nW) {
+    times = steps.map((s, k) => (k % 2 ? null : L[k / 2].t));
+    hr = steps.map((s, k) => (k % 2 ? null : L[k / 2].hr));
+  } else return null;
+  // Plausibel: jede Station 0:30 bis 10:00
+  if (times.some((t, k) => !(k % 2) && !(t >= 30 && t <= 600))) return null;
+  return { times, hr, mode: "test" };
 }

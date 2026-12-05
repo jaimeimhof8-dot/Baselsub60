@@ -1,5 +1,6 @@
 // Garmin-/Strava-Runden der Plan-Struktur zuordnen: Plan "2×2 km" ergibt 2 Wiederholungen à 2 km,
 // auch wenn die Uhr jeden Kilometer als eigene Runde aufgezeichnet hat (Auto-Lap). Reine Funktionen, ohne DOM.
+import { testLapTimes } from "./testsync.js";
 import { parseReps, paceOf, repSummary as looseSummary } from "./dashboard.js";
 import { mmss } from "./util.js";
 import { alignLaps, layoutOk } from "./align.js";
@@ -158,7 +159,14 @@ export function watchCheck(act, { steps = null, intervalText = "" } = {}) {
   if (steps && steps.length) {
     let total = steps.filter((s) => s.kind !== "rest").length;
     if (!laps.length) out.splits = { state: "none", got: 0, total, mode: null, count: 0 };
-    else {
+    else if (steps.test && testLapTimes(laps, steps)) {
+      // Stationen-Test: Runden wechseln Station/Pause ab, alle Stationen eindeutig
+      const t = testLapTimes(laps, steps);
+      out.splits = { state: "ok", got: t.times.filter((x, k) => x != null && steps[k].kind !== "rest").length, total, mode: "test", count: laps.length };
+    } else if (steps.test) {
+      // Kein Raten am Testtag: passen die Runden nicht eindeutig, Zeiten von Hand eintragen
+      out.splits = { state: "bad", got: 0, total, mode: null, count: laps.length, reason: `Runden wechseln nicht eindeutig Station/Pause ab (erwartet ${total} oder ${2 * total - 1} Runden)` };
+    } else {
       const r = alignSplits(laps, steps);
       const dp = r.times ? null : alignLaps(laps, steps);
       // Erster Grund (Arbeitsschritt), warum etwas nicht sicher ist – für die Anzeige in Klartext

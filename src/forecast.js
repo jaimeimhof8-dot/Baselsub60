@@ -72,11 +72,14 @@ export function checkStation(r, raw) {
   if (s > hi) return { ok: false, s, reason: `${fmt(s)} ist unplausibel langsam für ${STATION_NAMES[r]} (ganze Station, langsamstens ${fmt(hi)}), bitte prüfen.` };
   return { ok: true, s };
 }
-/** Teamzeit einer Station prüfen (Grenzen TEAM_BOUNDS, echte Doubles-Teams). @returns wie checkStation */
-export function checkTeamStation(r, raw) {
+/** Im Team-Stationstest (frisch, volle Pause, kein Laufen davor) ist man schneller als im Rennen: untere Grenze × FRESH_LO.
+ * Beispiel 05.12.2026: Sled Push 1:01 und 1:09 frisch, im Rennen schaffen auch die schnellsten Teams kaum unter 1:22. */
+export const FRESH_LO = 0.7;
+/** Teamzeit einer Station prüfen (Grenzen TEAM_BOUNDS, echte Doubles-Teams; fresh = Team-Stationstest). @returns wie checkStation */
+export function checkTeamStation(r, raw, fresh = false) {
   const txt = String(raw == null ? "" : raw).trim();
   if (!txt) return { ok: false, s: NaN, empty: true };
-  const s = parseTimeStrict(raw), [lo, hi] = TEAM_BOUNDS[r] || [0, Infinity];
+  const s = parseTimeStrict(raw), [lo0, hi] = TEAM_BOUNDS[r] || [0, Infinity], lo = fresh ? Math.round(lo0 * FRESH_LO) : lo0;
   if (!ok(s)) return { ok: false, s: NaN, reason: `«${txt}» ist keine Zeit. Bitte als m:ss eintragen.` };
   if (s < lo) return { ok: false, s, reason: `${fmt(s)} ist unplausibel schnell für ${STATION_NAMES[r]} im Team (schnellste Teams ${fmt(lo)}), bitte prüfen.` };
   if (s > hi) return { ok: false, s, reason: `${fmt(s)} ist unplausibel langsam für ${STATION_NAMES[r]} im Team (langsamste Teams ${fmt(hi)}), bitte prüfen.` };
@@ -238,7 +241,7 @@ export function buildForecast({ lauf = [], laufPersons = null, station = [], bas
     if (!sm) return;
     let parts = sm.parts;
     if (Array.isArray(parts) && parts.length === 8) {
-      const cs = parts.map((x, r) => (sm.fresh ? checkTeamStation : checkStation)(r, x));
+      const cs = parts.map((x, r) => (sm.fresh ? checkTeamStation(r, x, true) : checkStation(r, x)));
       const bad = cs.findIndex((c) => !c.ok);
       if (bad >= 0) { issues.push({ kind: "sim", who: "", label: `${sm.fresh ? "Team-Stationstest" : "Simulation " + (i + 1)}: ${STATION_NAMES[bad]}`, raw: String(parts[bad]), reason: cs[bad].reason || "unplausibel" }); return; }
       parts = cs.map((c) => (sm.fresh ? c.s * FRESH_TO_RACE : c.s));

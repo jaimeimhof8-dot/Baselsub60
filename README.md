@@ -6,6 +6,7 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten: Plan, Tests, Rennprognose, Garmin/Strava-Abgleich.
 - **Gerade dran:** Garmin Personal API läuft (05.12.): Jaime verbunden mit Schlüssel (1 Jahr gültig), Abgleich ohne Fehler. Datenabrufe vom Supabase-Server klappen also, nur der Schlüssel-Tausch muss über Vercel (`api/garmin-exchange.js`). Erster Abgleich: Aktivitätenliste ok, Erholung ok (HRV, Body Battery, Ruhepuls, Schlaf, Schritte; 60 Tage), Training Readiness «leer». Runden/Zeitreihen noch nicht geprüft (keine neue Einheit nötig gewesen). Nächster Schritt: nach der nächsten Trainingseinheit prüfen, ob Runden (`/splits`) und Zeitreihe (`/details`) kommen (`garmin.series` in plan_state: ok/err); Jimoh auf Schlüssel umstellen.
 - **Fertig:**
+  - 05.12. v154: «Auf Uhr senden» fehlte in der neuen Tageskarte (Heute, «Als Nächstes»), jetzt drin. Senden über den Schlüssel noch nicht getestet.
   - 05.12. Jaime per Garmin-Schlüssel verbunden, erster Abgleich ohne Fehler.
   - 05.12. Garmin-Tausch über Vercel: `api/garmin-exchange.js` + Edge Function v23, Geheimwort gesetzt, Probe entfernt.
   - 05.12. Edge Function `garmin` v20/v21: genaue Fehler im Protokoll (`garmin fehler {…}` in function_logs), User-Agent wie Python-Vorlage (half nicht). Lokal = live, alles gepusht.

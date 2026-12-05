@@ -26,6 +26,9 @@ import { buildWorkout } from "./workout.js";
 
 const KEY = Deno.env.get("GARMIN_TOKEN_KEY") ?? "";
 const CRON = Deno.env.get("GARMIN_CRON_SECRET") ?? "";
+// Schlüssel-Tausch über Vercel (gleiches Secret wie GARMIN_RELAY_SECRET bei Vercel). Leer = direkt bei Garmin.
+const RELAY_SECRET = Deno.env.get("GARMIN_RELAY_SECRET") ?? "";
+const RELAY_URL = Deno.env.get("GARMIN_RELAY_URL") ?? "https://baselsub60.vercel.app/api/garmin-exchange";
 const DI_URL = "https://diauth.garmin.com/di-oauth2-service/oauth/token";
 const API = "https://connectapi.garmin.com";
 const PAPI = "https://personal.connectapi.garmin.com"; // offizielle Personal API: gleiche Pfade, eigener Host
@@ -83,15 +86,31 @@ function jwtClaims(t: string): Record<string, unknown> {
   try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (_) { return {}; }
 }
 /** Personal-API-Schlüssel gegen einen 24-Std.-Zugang tauschen. Abgelehnt (abgelaufen/gelöscht) → "relogin". */
-async function exchange(tok: Tok): Promise<Tok> {
+// Tausch-Anfrage an Garmin → {status, ct, body}. Mit GARMIN_RELAY_SECRET läuft sie über Vercel (api/garmin-exchange),
+// weil Garmin dem Supabase-Server mit 500 antwortet (05.12.2026), Vercel aber mit 200. Ohne Secret: direkt (alter Weg).
+async function pakToken(apiKey: string): Promise<{ status: number; ct: string; body: string }> {
+  if (RELAY_SECRET) {
+    let r: Response;
+    try { r = await fetch(RELAY_URL, { method: "POST", headers: { "Content-Type": "application/json", "x-relay-secret": RELAY_SECRET }, body: JSON.stringify({ apiKey }) }); }
+    catch (e) { throw fail("garmin_down", 0, "relay-fetch: " + String(e).slice(0, 200)); }
+    if (r.status === 400) throw fail("relogin", 400, "relay bad_key");
+    if (!r.ok) throw fail("garmin_down", r.status, "relay " + r.status + " " + (await r.text().catch(() => "")).slice(0, 100));
+    const j = await r.json().catch(() => ({}));
+    if (!j.status) throw fail("garmin_down", 0, "relay: " + String(j.body ?? "").slice(0, 200));
+    return { status: +j.status, ct: String(j.ct ?? ""), body: String(j.body ?? "") };
+  }
   let r: Response;
-  try { r = await fetch(PAPI + PAK_TOKEN, { method: "POST", headers: { ...PAK_UA, Accept: "*/*", Authorization: "ApiKey " + tok.apiKey } }); }
+  try { r = await fetch(PAPI + PAK_TOKEN, { method: "POST", headers: { ...PAK_UA, Accept: "*/*", Authorization: "ApiKey " + apiKey } }); }
   catch (e) { throw fail("garmin_down", 0, "pak-fetch: " + String(e).slice(0, 200)); }
-  const ct = r.headers.get("content-type") || "";
+  return { status: r.status, ct: r.headers.get("content-type") || "", body: (await r.text().catch(() => "")).trim() };
+}
+async function exchange(tok: Tok): Promise<Tok> {
+  const r = await pakToken(tok.apiKey ?? "");
+  const ct = r.ct;
   if (r.status === 400 || r.status === 401 || r.status === 403) throw fail("relogin", r.status, "pak " + r.status + " " + ct);
   if (r.status === 429) throw fail("rate", 429);
-  if (!r.ok) throw fail("garmin_down", r.status, "pak " + r.status + " " + ct + " " + (await r.text().catch(() => "")).slice(0, 200));
-  const access = (await r.text()).trim();
+  if (r.status < 200 || r.status > 299) throw fail("garmin_down", r.status, "pak " + r.status + " " + ct + " " + r.body.slice(0, 200));
+  const access = r.body.trim();
   const exp = +(jwtClaims(access).exp ?? 0) * 1000;
   // Nur Form, nie den Inhalt protokollieren (der Zugang ist geheim)
   if (!access || !exp) throw fail("garmin_down", r.status, `pak-body ${ct} len=${access.length} jwt=${access.split(".").length === 3} start=${access.slice(0, 1)}`);

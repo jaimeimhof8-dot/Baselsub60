@@ -4,13 +4,14 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 
 ## Stand
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten: Plan, Tests, Rennprognose, Garmin/Strava-Abgleich.
-- **Gerade dran:** Garmin-Schlüssel-Tausch über Vercel (gewählt 05.12.: nur der Tausch über Vercel, Datenabruf bleibt in Supabase). Gebaut, noch nicht live: `api/garmin-exchange.js` (geschützt mit `GARMIN_RELAY_SECRET`), Edge Function `garmin` nutzt es, sobald das Secret bei Supabase gesetzt ist (sonst wie früher direkt). `api/garmin-probe.js` entfernt. Reihenfolge: (1) User setzt Geheimwort bei Vercel + Supabase (SETUP.md), (2) Push auf `main`, (3) Edge Function deployen (Freigabe nötig), (4) Jaime trägt Schlüssel in der App ein → zeigt, ob Garmin auch Datenabrufe von Supabase zulässt. Wenn nicht: Datenabruf ebenfalls über Vercel.
+- **Gerade dran:** Garmin-Schlüssel-Tausch über Vercel ist live (05.12.): `api/garmin-exchange.js` (Commit `f215bd7`), Geheimwort `GARMIN_RELAY_SECRET` bei Vercel + Supabase gesetzt (Vercel antwortet ohne richtiges Wort 401), Edge Function `garmin` v23. **Nächster Schritt liegt beim User:** in der App Menü → Strava / Garmin → «Trennen» → Schlüssel einfügen → verbinden, dann Garmin abgleichen. Danach Protokoll prüfen (`garmin fehler` in function_logs): Klappen auch die Datenabrufe von Supabase aus? Wenn nicht (500 bei Datenpfaden): Datenabruf ebenfalls über Vercel.
 - **Fertig:**
+  - 05.12. Garmin-Tausch über Vercel: `api/garmin-exchange.js` + Edge Function v23, Geheimwort gesetzt, Probe entfernt.
   - 05.12. Edge Function `garmin` v20/v21: genaue Fehler im Protokoll (`garmin fehler {…}` in function_logs), User-Agent wie Python-Vorlage (half nicht). Lokal = live, alles gepusht.
   - 05.12. v153 live: Schlüssel-Eingabe in der App (Menü → Strava / Garmin → «Trennen» → Schlüssel einfügen), Gültigkeit 30–365 Tage.
   - 05.12. v148–v152: Team-Test-Zeiten, Team/Solo getrennt, Tempo-Vorschlag nach Lauftest (`src/tempo.js`).
 - **Offen / nächste Schritte:**
-  1. Garmin-Tausch über Vercel live nehmen und mit echtem Schlüssel prüfen (siehe «Gerade dran»).
+  1. Garmin mit echtem Schlüssel in der App verbinden und abgleichen (siehe «Gerade dran»).
   2. Wenn ein Weg klappt: mit echten Daten prüfen, was Garmin freigibt (Runden, Zeitreihen, Pulszonen, Readiness, Schlaf, Ruhepuls – letztere zwei nach Format geraten, `reduceWell`). Danach evtl. `garmin-login/` und `supabase/garmin-cron.sql` abbauen.
   3. App: «Garmin nicht erreichbar» erscheint bei jedem unerwarteten Fehler – Meldung bei Garmin-500 ehrlicher machen.
   4. Auf beiden Handys v153 bestätigen, Tempo-Karte prüfen (Di 8.12. 10×400 m), Lauftest Tag 78 (Di 29.12.). Faktor 1,05 an erster Simulation ab 85 % prüfen.

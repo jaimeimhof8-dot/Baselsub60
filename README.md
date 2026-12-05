@@ -4,23 +4,27 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 
 ## Stand
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten: Plan, Tests, Rennprognose, Garmin/Strava-Abgleich.
-- **Gerade dran:** Garmin über die offizielle **Personal API** (v153). Alles committet und gepusht (`f3ac1d7`), live geprüft. Nächster Schritt liegt beim User: beide tragen in der App einen Garmin-Schlüssel ein (Menü → Strava / Garmin → «Trennen» → Schlüssel einfügen). Danach mit echten Daten prüfen, was Garmin freigibt. Geprüft 05.12. abends (Datenbank): noch kein Schlüssel eingetragen – Jaime hat keinen Garmin-Eintrag, Jimoh nur den alten Login von 13:17. Eintragen scheiterte mit «Garmin nicht erreichbar» (Server: 502). Garmins Adresse ist erreichbar, der Code entspricht Garmins Vorlage. Ursache gefunden: Garmin antwortet unserem Server mit 500, dem Mac mit 200 (siehe «Hat nicht funktioniert»). Edge Function v21 protokolliert Fehler genau («garmin fehler …»). Entscheid offen: welcher andere Weg.
+- **Gerade dran:** Garmin Personal API (Schlüssel statt Passwort) funktioniert nicht über Supabase: Garmin antwortet dem Supabase-Server beim Schlüssel-Tausch immer mit 500, dem Mac mit demselben Schlüssel mit 200. Test, ob es von **Vercel** aus klappt: `api/garmin-probe.js` ist live (gepusht `0a02139`, mit Fantasie-Schlüssel geprüft → `"garmin":401`, Region iad1). **Nächster Schritt liegt beim User:** im Terminal ausführen und Antwort-Zeile schicken:
+  `read -rs "K?Garmin-Schlüssel einfügen, dann Enter: " && echo && curl -s -X POST -H "Content-Type: application/json" -d "{\"apiKey\":\"${K//[[:space:]]/}\"}" https://baselsub60.vercel.app/api/garmin-probe; echo; unset K`
+  - `"garmin":200` → Schlüssel-Tausch (und evtl. Datenabrufe) über Vercel bauen, Supabase-Function ruft dann Vercel oder App ruft Vercel.
+  - `"garmin":500` → Vercel auch gesperrt. Optionen: iPhone-Kurzbefehl holt täglich den 24-Std.-Zugang von zu Hause, oder alter Weg bleibt.
+  - Danach `api/garmin-probe.js` entfernen oder zur echten Lösung ausbauen.
 - **Fertig:**
-  - 05.12.2026 v153 live: Schlüssel-Eingabe (Gültigkeit 30/90/180/365 Tage, Erinnerung ab 10 Tagen vorher). Edge Function `garmin` Version 19 deployt (über Supabase-MCP, `verify_jwt` false): `connect` mit `apiKey`, Abrufe über `personal.connectapi.garmin.com`, 403 = «nicht freigegeben». Tests in `test/garmin.test.js` grün (jsc).
-  - 05.12.2026 v148–v152: Team-Test-Zeiten für beide Konten, Team/Solo getrennt in der Analyse, Tempo-Vorschlag nach Lauftest (`src/tempo.js`).
+  - 05.12. Edge Function `garmin` v20/v21: genaue Fehler im Protokoll (`garmin fehler {…}` in function_logs), User-Agent wie Python-Vorlage (half nicht). Lokal = live, alles gepusht.
+  - 05.12. v153 live: Schlüssel-Eingabe in der App (Menü → Strava / Garmin → «Trennen» → Schlüssel einfügen), Gültigkeit 30–365 Tage.
+  - 05.12. v148–v152: Team-Test-Zeiten, Team/Solo getrennt, Tempo-Vorschlag nach Lauftest (`src/tempo.js`).
 - **Offen / nächste Schritte:**
-  1. Nach dem Eintragen der Schlüssel: In «Erholung der letzten 14 Tage» ablesen (ok / leer / nicht freigegeben). Prüfen, ob Runden (`/splits`), Zeitreihen (`/details`), Pulszonen, Training Readiness und Workout-Export klappen. Schlaf (`/sleep-service/sleep/dailySleep`) und Ruhepuls (`/usersummary-service/v2/dailysummaries`) sind nach Format geraten. Bei Bedarf `reduceWell` anpassen.
-  2. Wenn die Personal API reicht: Login-Server `garmin-login/` und Cron `supabase/garmin-cron.sql` abbauen.
-  3. Auf beiden Handys v153 bestätigen. Tempo-Karte prüfen, erste Prüfung Di 8.12. (10×400 m). Nächster Lauftest Tag 78 (Di 29.12.).
-  4. Faktor 1,05 (frisch → Rennen) an der ersten vollen Simulation ab 85 % prüfen.
+  1. Vercel-Test auswerten (oben), dann Garmin-Weg entscheiden und bauen.
+  2. Wenn ein Weg klappt: mit echten Daten prüfen, was Garmin freigibt (Runden, Zeitreihen, Pulszonen, Readiness, Schlaf, Ruhepuls – letztere zwei nach Format geraten, `reduceWell`). Danach evtl. `garmin-login/` und `supabase/garmin-cron.sql` abbauen.
+  3. App: «Garmin nicht erreichbar» erscheint bei jedem unerwarteten Fehler – Meldung bei Garmin-500 ehrlicher machen.
+  4. Auf beiden Handys v153 bestätigen, Tempo-Karte prüfen (Di 8.12. 10×400 m), Lauftest Tag 78 (Di 29.12.). Faktor 1,05 an erster Simulation ab 85 % prüfen.
 - **Entscheidungen & Fallstricke:**
-  - User will: alter Garmin-Weg bleibt, bis der Schlüssel eingetragen ist. Ein neuer Schlüssel überschreibt den alten Zugang in `garmin_tokens`. Push + Deploy hat der User erlaubt (05.12.).
-  - Personal API: nur eigene Daten, Schlüssel nur einmal sichtbar, Zugang gilt 24 Std. (kein Refresh). Doku: Garmin GitHub `garmin/connect-personal-api-python`.
-  - Kein Node und kein Deno auf dem Mac. Tests mit jsc (`…/JavaScriptCore.framework/Versions/Current/Helpers/jsc -m`) plus Shims für node:test/assert. «Server-Fehler werden zu Handlungsanweisungen» scheitert nur am Shim (`assert.rejects`). Edge Functions über Supabase-MCP `deploy_edge_function` deployen (alle 3 Dateien mitschicken).
-  - Supabase-Projekt `mwhbjrulzxiwtjvcwojo`. Konten: `2fd86f84…` = Jaime, `59da2c40…` = Jimoh. Push auf `main` = sofort live.
-  - Bei jedem Release `sw.js` (C = "hyrox-vNNN") UND «App-Version NNN» in `index.html` (id="appv") hochzählen.
-  - Team-Test-Zeiten nie in Solo-Benchmarks schreiben. Tempos nur nach Testtagen ändern, max. 3 s/km.
-- **Wichtige Dateien:** `baselsub60/supabase/functions/garmin/index.ts`, `baselsub60/supabase/functions/garmin/reduce.js`, `baselsub60/src/garmin.js`, `baselsub60/index.html` (garminCard, garminKey, gmStore), `baselsub60/test/garmin.test.js`, `baselsub60/SETUP.md` (Garmin-Abschnitt), `baselsub60/docs/RELEASE_CHECKLIST.md`.
+  - Jaimes Schlüssel ist gültig (Mac-Test 200). Jaime hat keinen Garmin-Eintrag in `garmin_tokens`, Jimoh den alten Login. Alter Weg bleibt, bis ein neuer funktioniert.
+  - Der User hat den Vercel-Test und das Hochladen/Pushen dafür erlaubt (05.12.). Deploys der Edge Function brauchen jeweils seine Freigabe (Sicherheitsprüfung blockt sonst).
+  - Garmin erlaubt keine Browser-Anfragen (CORS 403) → App kann nicht direkt tauschen. Schlüssel nie in den Chat: Tests per `read -rs` im Terminal (nicht `pbpaste`, Zwischenablage wird vom Befehl überschrieben).
+  - Kein Node/Deno auf dem Mac, Tests mit jsc + Shims. Edge Functions über Supabase-MCP `deploy_edge_function` (alle 3 Dateien, `verify_jwt` false). Supabase-Projekt `mwhbjrulzxiwtjvcwojo`; Konten `2fd86f84…` = Jaime, `59da2c40…` = Jimoh. Push auf `main` = sofort live.
+  - Bei App-Release `sw.js` (C = "hyrox-vNNN") UND «App-Version NNN» in `index.html` (id="appv") hochzählen. Team-Zeiten nie in Solo-Benchmarks; Tempos nur nach Testtagen, max. 3 s/km.
+- **Wichtige Dateien:** `baselsub60/api/garmin-probe.js`, `baselsub60/supabase/functions/garmin/index.ts`, `baselsub60/src/garmin.js`, `baselsub60/index.html` (garminCard, garminKey, gmStore), `baselsub60/garmin-login/` (alter Login-Server auf Vercel), `baselsub60/SETUP.md`, `baselsub60/README.md` («Hat nicht funktioniert»).
 
 ## Status
 - Live: https://baselsub60.vercel.app (Vercel, deployt automatisch bei Push auf `main`).

@@ -21004,6 +21004,9 @@
         const acts = actsOf(i),
           a = acts.find((x) => x.laps && x.laps.length) || acts[0] || null,
           similar = [];
+        // Team (Stationen geteilt) und Solo nie miteinander vergleichen: Teamzeiten sind viel schneller
+        const teamish = (q) => !!q && q.k === "station" && !q.solo && (!!q.joint || /\bteam\b|im team|mit jimoh/i.test(q.t || "")),
+          isTeam = teamish(p);
         for (
           let x = i - 1;
           x >= Math.max(0, i - 70) && similar.length < 3;
@@ -21011,6 +21014,7 @@
         ) {
           const q = dayPlan(x);
           if (!q || q.k !== p.k || !trained(x)) continue;
+          if (p.k === "station" && teamish(q) !== isTeam) continue;
           const s = dayStatus(x);
           similar.push({
             date: coach.isoFromIdx(x),
@@ -21054,7 +21058,21 @@
           splits: s7AnSplits(i, p),
           similar,
           weekDone: { done: wd.ok, plan: wd.plan },
-          tests: { lauf: t.lauf || null, station: t.station || null },
+          tests: isTeam
+            ? {
+                lauf: t.lauf || null,
+                // frühere Team-Tests (Teamzeiten je Station), keine Solo-Werte
+                teamStation: Object.entries(S.simres || {})
+                  .filter(([d, r]) => r && !r.off && r.src === "test" && Array.isArray(r.st) && d < iso)
+                  .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+                  .slice(0, 2)
+                  .map(([d, r]) => ({ date: d, st: r.st })),
+              }
+            : { lauf: t.lauf || null, station: t.station || null },
+          format: isTeam ? "team" : p.k === "station" ? "solo" : undefined,
+          ...(isTeam
+            ? { formatNote: "TEAM-Einheit: Stationen mit Partner geteilt. Nur mit früheren Team-Einheiten (similar, tests.teamStation) vergleichen, NIE mit Solo-Stationstests oder Solo-Zeiten." }
+            : {}),
         };
       }
       /* Fingerabdruck der Eingaben: ändert er sich, ist die gespeicherte Analyse veraltet */

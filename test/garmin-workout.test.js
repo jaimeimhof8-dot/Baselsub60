@@ -76,3 +76,17 @@ test("Garmin-Format: ungültige Eingaben werden abgelehnt", () => {
     assert.throws(() => buildWorkout("A", bad), { code: "bad_workout" });
   assert.throws(() => buildWorkout("", [{ kind: "interval", dist: 1000 }]), { code: "bad_workout" });
 });
+
+test("Leiter: jede Stufe, Trabpause dazwischen", () => {
+  const { steps, skipped } = planSteps({
+    k: "lauf",
+    i: [
+      "Einlaufen 1 km @ 5:30/km (5:30) → Steigerungen 4×100 m @ 3:40/km (0:22)",
+      "Leiter 600 m @ 4:05/km (2:27), 1 km @ 4:05/km (4:05), 1,4 km @ 4:05/km (5:43), 1 km @ 4:05/km (4:05), 600 m @ 4:05/km (2:27), Trabpause 4×200 m @ 6:30/km (1:18)",
+      "Auslaufen 800 m @ 5:30/km (4:24)",
+    ],
+  });
+  assert.deepEqual(skipped, []);
+  const iv = (dist) => ({ kind: "interval", dist, pace: 245 }), rest = { kind: "recovery", dist: 200, pace: 390 };
+  assert.deepEqual(steps.slice(2), [iv(600), rest, iv(1000), rest, iv(1400), rest, iv(1000), rest, iv(600), { kind: "cooldown", dist: 800, pace: 330 }]);
+});

@@ -37,6 +37,18 @@ function runBlock(text, kind) {
   return gaps === n - 1 ? [{ kind: "repeat", n: n - 1, steps: [iv, rest] }, iv] : [{ kind: "repeat", n, steps: [iv, rest] }];
 }
 
+/** Leiter "Leiter 600 m @ 4:05/km (2:27), 1 km @ 4:05/km …, Trabpause 4×200 m @ 6:30/km": jede Stufe ein Schritt, Pause dazwischen. */
+function ladder(text) {
+  const [main, trab = ""] = text.replace(/^Leiter /, "").split(/,\s*(?=Trabpause)/);
+  const rungs = [...main.matchAll(/(\d+(?:,\d+)?) (km|m) @ (\d+):(\d\d)\/km/g)]
+    .map(([, d, u, pm, ps]) => ({ kind: "interval", dist: meters(d, u), pace: pace(pm, ps) }));
+  if (rungs.length < 2) return null;
+  const tm = trab.match(TRAB);
+  const rest = tm ? { kind: "recovery", dist: meters(tm[2], "m"), pace: pace(tm[3], tm[4]) } : null;
+  const gaps = tm ? (tm[1] ? +tm[1] : 1) : 0;
+  return rungs.flatMap((r, k) => (rest && k < gaps && k < rungs.length - 1 ? [r, rest] : [r]));
+}
+
 /**
  * Schritte einer Lauf-Einheit.
  * @returns {{steps: Array, skipped: string[]}} skipped = Laufangaben, die nicht sicher erkannt wurden (werden nicht gesendet)
@@ -50,7 +62,8 @@ export function planSteps(day) {
       let out = null;
       const ez = tok.match(/^(Einlaufen|Auslaufen) (.*)$/);
       const sg = tok.match(STRIDE);
-      if (ez) out = runBlock(ez[2], ez[1] === "Einlaufen" ? "warmup" : "cooldown");
+      if (/^Leiter /.test(tok)) out = ladder(tok);
+      else if (ez) out = runBlock(ez[2], ez[1] === "Einlaufen" ? "warmup" : "cooldown");
       else if (sg) out = [{ kind: "repeat", n: +sg[1], steps: [{ kind: "interval", dist: meters(sg[2], "m"), pace: pace(sg[3], sg[4]) }, { kind: "recovery", lap: true }] }];
       else out = runBlock(tok, "interval");
       if (out) steps.push(...out);

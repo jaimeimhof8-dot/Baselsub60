@@ -15837,17 +15837,23 @@
         let h = "";
         if (done < n)
           h += `<div class="btns"><button class="btn primary" data-fc="start" data-i="${i}">Fokusmodus starten</button></div>`;
+        return h + watchRow(i, p, done, n);
+      }
+      /* „Auf Uhr senden“ – in der alten Tageskarte und in der Hero-Karte (Heute, «Als Nächstes») */
+      function watchRow(i, p, done, n) {
         if (
-          done < n &&
-          i >= TODAY &&
-          gmOn() &&
-          p.k === "lauf" &&
-          planSteps(p).steps.length
+          !(
+            done < n &&
+            i >= TODAY &&
+            gmOn() &&
+            p.k === "lauf" &&
+            planSteps(p).steps.length
+          )
         )
-          h += gmSent.has(i)
-            ? `<div class="watch-row"><span>${gmSent.get(i) ? "✓ Auf der Uhr eingeplant" : "In Garmin angelegt, nicht eingeplant"}</span><a class="lnk" href="${GC_OPEN}">Connect öffnen</a></div>`
-            : `<div class="watch-row"><button type="button" class="lnk" data-act="gm-push" data-i="${i}">Auf Uhr senden</button></div>`;
-        return h;
+          return "";
+        return gmSent.has(i)
+          ? `<div class="watch-row"><span>${gmSent.get(i) ? "✓ Auf der Uhr eingeplant" : "In Garmin angelegt, nicht eingeplant"}</span><a class="lnk" href="${GC_OPEN}">Connect öffnen</a></div>`
+          : `<div class="watch-row"><button type="button" class="lnk" data-act="gm-push" data-i="${i}">Auf Uhr senden</button></div>`;
       }
       function sessionCore(i, quiet) {
         const p = dayPlan(i),
@@ -21703,7 +21709,7 @@
         ${dayWarn(i, p)}
         ${rules.html ? `<details class="s7-acc"${matchMedia("(max-width: 899px)").matches ? "" : " open"}><summary>Regeln für alle Runden</summary>${rules.html}</details>` : ""}
         <ol class="s6-ol">${rows}</ol>
-        <div class="s6-acts"><button type="button" class="s6-btn gold" data-fc="start" data-i="${i}">Fokusmodus starten</button><button type="button" class="s6-btn s6-er" data-act="all-done" data-i="${i}">Erledigt</button><i class="s6-brk" aria-hidden="true"></i><button type="button" class="s6-btn s6-vs" data-move="${i}">Verschieben</button><button type="button" class="s6-btn s6-st" data-act="off" data-i="${i}">Streichen</button></div></article>`;
+        <div class="s6-acts"><button type="button" class="s6-btn gold" data-fc="start" data-i="${i}">Fokusmodus starten</button><button type="button" class="s6-btn s6-er" data-act="all-done" data-i="${i}">Erledigt</button><i class="s6-brk" aria-hidden="true"></i><button type="button" class="s6-btn s6-vs" data-move="${i}">Verschieben</button><button type="button" class="s6-btn s6-st" data-act="off" data-i="${i}">Streichen</button></div>${(() => { const st = dayStatus(i); return watchRow(i, p, st.done, st.n); })()}</article>`;
       }
       function s6Today() {
         const i = sel != null ? sel : Math.max(0, Math.min(LAST, TODAY)),

@@ -267,3 +267,24 @@ test("dashV3 Stationstag: Kompromiss-Delta, Delta je Station, Hinweis auf 1 Refe
   assert.match(d.an.bad[0].t, /Rudern/);
   assert.ok(!JSON.stringify(d).match(/Anstrengung|RPE/));
 });
+
+test("splitPhases Stationen-Test: Runden wechseln Station/Pause ab – keine Zuordnung nach Zeit (echte Runden 05.12.2026)", () => {
+  const names = ["SkiErg 1000 m", "Sled Push 50 m", "Sled Pull 50 m", "Burpee Broad Jumps 80 m", "RowErg 1000 m", "Farmers Carry 200 m", "Sandbag Lunges 100 m", "Wall Balls 100"];
+  const goals = [218, 165, 195, 177, 220, 100, 190, 280];
+  const steps = [];
+  names.forEach((name, r) => {
+    if (steps.length) steps.push({ kind: "rest", name: "Erholen", goal: 0, skipVal: true });
+    steps.push({ kind: "station", name, goal: goals[r] });
+  });
+  steps.test = true;
+  const laps = [211, 121, 69, 123, 158, 126, 109, 121, 214, 120, 104, 120, 174, 144, 185, 10].map((t) => mk(0, t, 140));
+  const ph = splitPhases(laps, { steps });
+  const st = phaseStats(ph, { steps });
+  assert.equal(ph.mode, "test");
+  assert.deepEqual(st.plan.rows.map((r) => r.t), [211, 69, 158, 109, 214, 104, 174, 185]);
+  assert.deepEqual(ph.phase.slice(0, 4), ["work", "rest", "work", "rest"]);
+  // Passen die Runden nicht eindeutig (z. B. eine Pause fehlt): nichts raten
+  const bad = splitPhases(laps.filter((_, i) => i !== 3), { steps });
+  assert.equal(bad.mode, null);
+  assert.equal(phaseStats(bad, { steps }).plan, null);
+});

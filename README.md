@@ -4,21 +4,27 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 
 ## Stand
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten; Plan, Tests, Rennprognose.
-- **Fertig (05.12.2026, v147 live):** Stationen-Test hat eigene Schritte (Station/Pause), Uhr-Runden nur bei eindeutigem Wechsel Station/Pause übernommen; Team-Test zählt als Team-Stationstest (S.simres, fresh, × 1,05) in der Prognose; «Verlauf der Prognose» (S.fcLog) mit Zeitpunkt, alt → neu und Grund; Hundertstel «3:29:86» erkannt.
-- **Gebaut, noch nicht live (05.12.2026, v148):** Team-Test: beide Konten bekommen dieselbe Teamzeit. `pickTeamEntry` (src/testsync.js): Stoppuhr/Hand (Feld `hand`) vor Uhr-Runden, sonst der frühere (`at`). `adoptPartnerTeam` (index.html) übernimmt die Teamzeit des Partners in S.simres (`from: "partner"`) und in leere/Gewichts-/App-Zeilen; eigene Uhr-Runden überschreiben sie nicht mehr. `S.wrow` merkt, welche Zeilen die App selbst geschrieben hat.
+- **Gerade dran:** v149 gebaut, getestet, NICHT committet/gepusht (wartet auf OK). Fix: Analyse-Tab → Stationen zeigte am Stationen-Test falsche Zeiten (Push 2:01 = Pause, WB 5:29 = Pause+WB), weil `splitPhases` (src/session-dash.js) die Runden «nach Zeit» (fuzzy) zuordnete. Jetzt bei `steps.test` dieselbe eindeutige Regel wie `testLapTimes`, sonst keine Zuordnung. Test mit echten Runden 05.12. in `test/session-dash.test.js`.
+- **Fertig:**
+  - 05.12.2026 Datenkorrektur in Supabase (vom User erlaubt): Jimoh `tests.station` zurück auf Ski 3:58, Push 1:56, Pull 3:22, BBJ 3:02 (Rest leer), `tests.at` 2026-11-26, `simres["2026-12-05"]` = Team-Test (hand 8); Jaime Ski 3:57, `tests.at` 2026-12-01. `_t` beider auf jetzt gesetzt. Alter Stand in `plan_state_history`.
+  - 05.12.2026 v148 live: Team-Test – beide Konten bekommen dieselbe Teamzeit. `pickTeamEntry` (src/testsync.js): mehr Hand-/Stoppuhrzeiten (`hand`) vor Uhr-Runden, sonst früherer Eintrag (`at`). `adoptPartnerTeam` (index.html) übernimmt die Partner-Teamzeit in S.simres (`from: "partner"`) und in leere/Gewichts-/App-Zeilen; eigene Uhr-Runden überschreiben sie nicht. `S.wrow` = von der App geschriebene Zeilen.
+  - Supabase `partner_profile()` liefert zusätzlich `simres` (nur src = test), eingespielt am 05.12.; anon hat keinen Zugriff.
+  - v147: Stationen-Test-Schritte, Uhr-Runden nur bei eindeutigem Wechsel, «Verlauf der Prognose», Hundertstel «3:29:86».
 - **Offen / nächste Schritte:**
-  0. Supabase: neue `partner_profile()` aus `supabase/schema.sql` (gibt zusätzlich `simres`, nur src = test) einspielen – ohne sie bleibt die Partner-Teamzeit leer. Dann v148 pushen.
-  1. Auf dem Handy prüfen: App-Version 148, beide Konten zeigen am 05.12. Ski 3:30, Push 1:01, Pull 2:38, BBJ 1:54, Row 3:33, Farmers 1:43, Lunges 2:53, WB 3:29 und der Team-Test ist in der Rennprognose.
-  2. Solo-Benchmarks reparieren (Teamzeiten waren mit v145 hineingerutscht): Jaime Ski 3:57 (statt 3:29); Jimoh vorher Ski 3:58, Push 1:56, Pull 3:22, BBJ 3:02, Row/Farmers/Lunges/WB leer.
+  0. v149 pushen (User fragen), dann im Analyse-Tab prüfen: Ski 3:31, Push 1:09, Pull 2:38, BBJ 1:49, Row 3:34, Farmers 1:44, Lunges 2:54, WB 3:05 (Jaimes Uhr).
+  1. Auf dem Handy prüfen: beide App neu öffnen. Jaime soll Hinweis «Teamzeiten von Jimoh übernommen» sehen; Analyse-Tab zeigt Solo-Werte (Jaime Ski 3:57, Jimoh 3:58/1:56/3:22/3:02). Falls das Handy die alten Werte zurückschreibt: Abfrage oben wiederholen.
+  2. (erledigt) Solo-Benchmarks repariert.
   3. Faktor 1,05 (frisch → Rennen) an der ersten vollen Simulation ab 85 % überprüfen.
   4. Nächster Lauftest: Tag 78 (Di 29.12.).
 - **Entscheidungen & Fallstricke:**
-  - Bei jedem Release `sw.js` (C = "hyrox-vNNN") UND «App-Version NNN» in `index.html` (id="appv") hochzählen.
-  - Push auf `main` = sofort live.
-  - Node fehlt: Tests mit macOS-jsc (`/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc -m`) und Shims für node:test/assert.
+  - User: Runden-Zuordnung stimmt; beim Team-Test sollen beide Konten «einfach die gleiche Zeit» haben. Supabase lesen und `partner_profile` ändern hat der User erlaubt (05.12.); Datenkorrektur am 05.12. erlaubt und gemacht.
+  - Supabase-Projekt `mwhbjrulzxiwtjvcwojo` (basel-sub60). Konten: `2fd86f84…` = Jaime, `59da2c40…` = Jimoh. Tageschlüssel in `val` ohne führende Null: `2026-12-5|j`.
+  - Bei jedem Release `sw.js` (C = "hyrox-vNNN") UND «App-Version NNN» in `index.html` (id="appv") hochzählen. Push auf `main` = sofort live.
+  - Node fehlt: Tests mit macOS-jsc (`…/JavaScriptCore.framework/Versions/Current/Helpers/jsc -m`) plus Shims für node:test/assert; ca. 17 Testdateien scheitern nur am Shim (node:fs, assert.rejects), vorher wie nachher gleich.
+  - Lokaler Testmodus braucht Node (`scripts/serve.js`); Vorschau-Server darf nicht auf den Desktop (macOS) – Python-Server per Bash starten. `~/Desktop/ai_workspace/.claude/launch.json` zeigt auf localhost:8082.
+  - Datenkorrektur 05.12. hat gegriffen: Jaimes Handy übernahm um 19:23 die Teamzeiten (simres from partner, Zeilen «202 kg · 1:01» …).
   - Team-Test-Zeiten nie in Solo-Benchmarks schreiben. Am Testtag lieber keine Zuordnung als eine geratene.
-  - Supabase `plan_state` (Spalte data, jsonb) nur mit ausdrücklicher Erlaubnis lesen.
-- **Wichtige Dateien:** `src/testsync.js` (Testübernahme, testLapTimes), `src/forecast.js` (Prognose, FRESH_TO_RACE, checkTeamStation), `src/laps.js` (watchCheck), `index.html` (testsFromDay, testSteps, writeSplits, watchSplitsFor, fcLogStep/fcLogHtml), `docs/RELEASE_CHECKLIST.md`.
+- **Wichtige Dateien:** `baselsub60/src/testsync.js`, `baselsub60/src/profile.js` (partnerProfile, cleanTeamTests), `baselsub60/index.html` (testsFromDay, adoptPartnerTeam, writeSplits, importWatchSplits), `baselsub60/supabase/schema.sql` (partner_profile), `baselsub60/test/testsync.test.js`, `baselsub60/docs/RELEASE_CHECKLIST.md`.
 
 ## Status
 - Live: https://baselsub60.vercel.app (Vercel, deployt automatisch bei Push auf `main`).

@@ -3,6 +3,7 @@
 import { paceOf, intervals, parseReps } from "./dashboard.js";
 import { alignSplits, alignFuzzy } from "./laps.js";
 import { alignLaps } from "./align.js";
+import { testLapTimes } from "./testsync.js";
 import { mmss } from "./util.js";
 
 const hms = (s) => (s >= 3600 ? Math.floor(s / 3600) + ":" + String(Math.floor((s % 3600) / 60)).padStart(2, "0") + " h" : mmss(s) + " min");
@@ -143,6 +144,27 @@ export function splitPhases(laps, { steps = null, planText = "" } = {}) {
 
   let stepNote = "";
   if (steps && steps.length) {
+    if (steps.test) {
+      // Stationen-Test: Runden wechseln Station/Pause ab (wie testLapTimes, Garmin-Übernahme). Nur eindeutig, nie nach Zeit raten.
+      if (!testLapTimes(L, steps)) {
+        out.note = `Die ${L.length} Runden der Uhr wechseln nicht eindeutig Station/Pause ab. Keine Schätzung: Splits und Vergleiche werden nur bei sicherer Zuordnung gezeigt.`;
+        return out;
+      }
+      let m = L.length;
+      while (m && L[m - 1].t < 30) m--; // kurze Schlussrunde (Uhr gestoppt) zählt nicht
+      const n = steps.length;
+      steps.forEach((st, k) => {
+        const li = m >= n ? k : k % 2 ? null : k / 2; // ohne Pausen-Runden: nur die Stationen gelappt
+        if (li == null) return;
+        out.step[li] = k;
+        out.phase[li] = st.kind === "rest" ? "rest" : "work";
+        out.sub[li] = st.kind === "station" ? "station" : null;
+      });
+      out.mode = "test";
+      out.conf = "sure";
+      out.note = m >= n ? "Station und Pause wechseln sich in den Runden ab – eindeutig zugeordnet." : "Nur die Stationen wurden gelappt – direkt zugeordnet.";
+      return out;
+    }
     let r = alignSplits(L, steps);
     if (!r.times) { const fz = alignFuzzy(L, steps); if (fz) r = fz; }
     if (!r.times) { const dp = alignLaps(L, steps); if (dp) r = dp; }

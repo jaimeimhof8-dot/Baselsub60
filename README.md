@@ -4,19 +4,20 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 
 ## Stand
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten: Plan, Tests, Rennprognose, Garmin/Strava-Abgleich.
-- **Gerade dran:** Garmin-Schlüssel-Tausch über Vercel ist live (05.12.): `api/garmin-exchange.js` (Commit `f215bd7`), Geheimwort `GARMIN_RELAY_SECRET` bei Vercel + Supabase gesetzt (Vercel antwortet ohne richtiges Wort 401), Edge Function `garmin` v23. **Nächster Schritt liegt beim User:** in der App Menü → Strava / Garmin → «Trennen» → Schlüssel einfügen → verbinden, dann Garmin abgleichen. Danach Protokoll prüfen (`garmin fehler` in function_logs): Klappen auch die Datenabrufe von Supabase aus? Wenn nicht (500 bei Datenpfaden): Datenabruf ebenfalls über Vercel.
+- **Gerade dran:** Garmin Personal API läuft (05.12.): Jaime verbunden mit Schlüssel (1 Jahr gültig), Abgleich ohne Fehler. Datenabrufe vom Supabase-Server klappen also, nur der Schlüssel-Tausch muss über Vercel (`api/garmin-exchange.js`). Erster Abgleich: Aktivitätenliste ok, Erholung ok (HRV, Body Battery, Ruhepuls, Schlaf, Schritte; 60 Tage), Training Readiness «leer». Runden/Zeitreihen noch nicht geprüft (keine neue Einheit nötig gewesen). Nächster Schritt: nach der nächsten Trainingseinheit prüfen, ob Runden (`/splits`) und Zeitreihe (`/details`) kommen (`garmin.series` in plan_state: ok/err); Jimoh auf Schlüssel umstellen.
 - **Fertig:**
+  - 05.12. Jaime per Garmin-Schlüssel verbunden, erster Abgleich ohne Fehler.
   - 05.12. Garmin-Tausch über Vercel: `api/garmin-exchange.js` + Edge Function v23, Geheimwort gesetzt, Probe entfernt.
   - 05.12. Edge Function `garmin` v20/v21: genaue Fehler im Protokoll (`garmin fehler {…}` in function_logs), User-Agent wie Python-Vorlage (half nicht). Lokal = live, alles gepusht.
   - 05.12. v153 live: Schlüssel-Eingabe in der App (Menü → Strava / Garmin → «Trennen» → Schlüssel einfügen), Gültigkeit 30–365 Tage.
   - 05.12. v148–v152: Team-Test-Zeiten, Team/Solo getrennt, Tempo-Vorschlag nach Lauftest (`src/tempo.js`).
 - **Offen / nächste Schritte:**
-  1. Garmin mit echtem Schlüssel in der App verbinden und abgleichen (siehe «Gerade dran»).
-  2. Wenn ein Weg klappt: mit echten Daten prüfen, was Garmin freigibt (Runden, Zeitreihen, Pulszonen, Readiness, Schlaf, Ruhepuls – letztere zwei nach Format geraten, `reduceWell`). Danach evtl. `garmin-login/` und `supabase/garmin-cron.sql` abbauen.
+  1. Nach der nächsten Einheit: Runden, Zeitreihe und Pulszonen über die Personal API prüfen. Training Readiness ist «leer» (nicht freigegeben oder anderes Format?). Ruhepuls/Schlaf: Werte in der App auf Plausibilität prüfen (Format war geraten, `reduceWell`).
+  2. Jimoh in der App auf Schlüssel umstellen (Menü → Strava / Garmin → Trennen → Schlüssel). Danach `garmin-login/`, `garmin-login.py` und `supabase/garmin-cron.sql` abbauen.
   3. App: «Garmin nicht erreichbar» erscheint bei jedem unerwarteten Fehler – Meldung bei Garmin-500 ehrlicher machen.
   4. Auf beiden Handys v153 bestätigen, Tempo-Karte prüfen (Di 8.12. 10×400 m), Lauftest Tag 78 (Di 29.12.). Faktor 1,05 an erster Simulation ab 85 % prüfen.
 - **Entscheidungen & Fallstricke:**
-  - Jaimes Schlüssel ist gültig (Mac-Test 200). Jaime hat keinen Garmin-Eintrag in `garmin_tokens`, Jimoh den alten Login. Alter Weg bleibt, bis ein neuer funktioniert.
+  - Jaime: Personal-API-Schlüssel (seit 05.12., Anzeigename «Personal API», weil Garmin das Profil nicht freigibt). Jimoh: noch alter Login (Token-Datei + Cron).
   - Der User hat den Vercel-Test und das Hochladen/Pushen dafür erlaubt (05.12.). Deploys der Edge Function brauchen jeweils seine Freigabe (Sicherheitsprüfung blockt sonst).
   - Garmin erlaubt keine Browser-Anfragen (CORS 403) → App kann nicht direkt tauschen. Schlüssel nie in den Chat: Tests per `read -rs` im Terminal (nicht `pbpaste`, Zwischenablage wird vom Befehl überschrieben).
   - Kein Node/Deno auf dem Mac, Tests mit jsc + Shims. Edge Functions über Supabase-MCP `deploy_edge_function` (alle 3 Dateien, `verify_jwt` false). Supabase-Projekt `mwhbjrulzxiwtjvcwojo`; Konten `2fd86f84…` = Jaime, `59da2c40…` = Jimoh. Push auf `main` = sofort live.

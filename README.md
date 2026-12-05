@@ -4,7 +4,7 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
 
 ## Stand
 - **Ziel:** Trainings-App (PWA) für HYROX Basel 2027 Doubles mit Jimoh, Ziel unter 60 Minuten; Plan, Tests, Rennprognose.
-- **Gerade dran:** nichts offen. v149 live (`64c5e84`), auf Vercel geprüft. Nächster Schritt: Analyse-Tab auf dem Handy ansehen.
+- **Gerade dran:** nichts offen. v149 live (`64c5e84`), auf Vercel geprüft. Vom User auf dem Handy bestätigt (05.12.).
 - **Fertig:**
   - 05.12.2026 v149 live: Analyse-Tab → Stationen am Stationen-Test eindeutig Station/Pause (`splitPhases` nutzt bei `steps.test` die Regel von `testLapTimes`, sonst keine Zuordnung). Vorher fuzzy: Push 2:01 = Pause, WB 5:29 = Pause+WB.
   - 05.12.2026 Datenkorrektur in Supabase (vom User erlaubt): Jimoh `tests.station` zurück auf Ski 3:58, Push 1:56, Pull 3:22, BBJ 3:02 (Rest leer), `tests.at` 2026-11-26, `simres["2026-12-05"]` = Team-Test (hand 8); Jaime Ski 3:57, `tests.at` 2026-12-01. `_t` beider auf jetzt gesetzt. Alter Stand in `plan_state_history`.
@@ -12,7 +12,6 @@ Trainings-App (PWA) für HYROX Basel 2027, Ziel unter 60 Minuten. Läuft im Brow
   - Supabase `partner_profile()` liefert zusätzlich `simres` (nur src = test), eingespielt am 05.12.; anon hat keinen Zugriff.
   - v147: Stationen-Test-Schritte, Uhr-Runden nur bei eindeutigem Wechsel, «Verlauf der Prognose», Hundertstel «3:29:86».
 - **Offen / nächste Schritte:**
-  0. Im Analyse-Tab (v149) prüfen: Ski 3:31, Push 1:09, Pull 2:38, BBJ 1:49, Row 3:34, Farmers 1:44, Lunges 2:54, WB 3:05 (Jaimes Uhr).
   1. Auf dem Handy prüfen: beide App neu öffnen. Jaime soll Hinweis «Teamzeiten von Jimoh übernommen» sehen; Analyse-Tab zeigt Solo-Werte (Jaime Ski 3:57, Jimoh 3:58/1:56/3:22/3:02). Falls das Handy die alten Werte zurückschreibt: Abfrage oben wiederholen.
   2. (erledigt) Solo-Benchmarks repariert.
   3. Faktor 1,05 (frisch → Rennen) an der ersten vollen Simulation ab 85 % überprüfen.

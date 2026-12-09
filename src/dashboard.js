@@ -11,12 +11,23 @@ const pad = (n) => String(n).padStart(2, "0");
 
 /** "4×1km", "6 x 400 m", "3×2 km" im Plantext -> {n, dist (m)} oder null */
 export function parseReps(text) {
-  const m = String(text || "").match(/(\d{1,2})\s*[×x]\s*(\d+(?:[.,]\d+)?)\s*(km|m)\b/i);
-  if (!m) return null;
-  const v = parseFloat(m[2].replace(",", "."));
-  const dist = m[3].toLowerCase() === "km" ? v * 1000 : v;
-  return dist >= 100 && dist <= 10000 ? { n: +m[1], dist } : null;
+  // Mehrere Blöcke (z. B. «Steigerungen 4×100 m» und «10×400 m»): der Hauptblock mit der grössten Strecke zählt.
+  // Trabpausen («Trabpause 9×200 m») sind keine Wiederholungen.
+  const s = String(text || "");
+  let best = null;
+  for (const m of s.matchAll(/(\d{1,2})\s*[×x]\s*(\d+(?:[.,]\d+)?)\s*(km|m)\b/gi)) {
+    if (/pause\s*$/i.test(s.slice(Math.max(0, m.index - 12), m.index))) continue;
+    const v = parseFloat(m[2].replace(",", "."));
+    const dist = m[3].toLowerCase() === "km" ? v * 1000 : v;
+    if (!(dist >= 100 && dist <= 10000)) continue;
+    if (!best || +m[1] * dist > best.n * best.dist) best = { n: +m[1], dist };
+  }
+  return best;
 }
+
+/** Alle Planzeilen mit Wiederholungen, mit Zeilenumbruch verbunden (statt nur der ersten): parseReps findet darin den Hauptblock,
+ *  planBlocks (laps.js) alle Blöcke in Reihenfolge. */
+export const repText = (lines) => (lines || []).filter((t) => parseReps(t)).join("\n");
 
 /** Runden aus Garmin (/activity-service/activity/{id}/splits) oder Strava (/activities/{id}/laps) -> [{d, t, hr, w}] */
 export function normalizeLaps(raw) {

@@ -1,7 +1,7 @@
 // Dashboard zur Einheit: die wichtigsten Fakten als Kacheln, Rundenbalken und Coach-Kennzahlen.
 // Reine Funktionen ohne DOM; die Anzeige steht in index.html (s7DashHtml). Der Fliesstext der Analyse bleibt darunter.
 import { paceOf, intervals, parseReps } from "./dashboard.js";
-import { alignSplits, alignFuzzy } from "./laps.js";
+import { alignSplits, alignFuzzy, runBlocks } from "./laps.js";
 import { alignLaps } from "./align.js";
 import { testLapTimes } from "./testsync.js";
 import { mmss } from "./util.js";
@@ -199,6 +199,22 @@ export function splitPhases(laps, { steps = null, planText = "" } = {}) {
         : r.mode === "fuzzy"
         ? `${r.count} Runden der Uhr, ${steps.length} Plan-Schritte: nach Zeit zugeordnet${r.merges ? `, ${r.merges} Doppelrunde${r.merges > 1 ? "n" : ""} zusammengefasst` : ""}${r.skipped ? `, ${r.skipped} überzählige Runde${r.skipped > 1 ? "n" : ""} ausgelassen` : ""} – nicht einzeln bestätigt.`
         : r.mode === "alt" ? "Arbeit und Pause wechseln sich in den Runden ab – so zugeordnet, nicht einzeln bestätigt." : r.mode === "work" ? "Pausen wurden an der Uhr nicht gelappt; Arbeitsrunden direkt zugeordnet." : "";
+      return out;
+    }
+  }
+
+  // Lauf mit mehreren Blöcken (Einlaufen, Steigerungen, 10×400 mit Trabpause, Auslaufen): ganzer Ablauf statt nur des ersten Blocks
+  if (!(steps && steps.length) && planText) {
+    const rb = runBlocks(L, planText);
+    if (rb) {
+      out.phase = rb.phase;
+      out.sub = rb.phase.map((x) => (x === "work" ? "run" : null));
+      out.label = rb.label;
+      out.blocks = rb.blocks;
+      out.mode = "plan-blocks";
+      const miss = rb.blocks.filter((b) => b.reps.length < b.n);
+      out.conf = miss.length ? "likely" : "sure";
+      out.note = miss.length ? miss.map((b) => `${b.label}: ${b.reps.length} von ${b.n} Wiederholungen in den Runden gefunden.`).join(" ") : "";
       return out;
     }
   }

@@ -27,8 +27,10 @@ export function segmentRuns(laps, planText) {
 
   const segs = [];
   let acc = null;
+  // Endet eine Folge schneller Runden knapp unter der Plan-Strecke (Lap manuell auf der Bahn, GPS misst 400 m als 355 m), zählt sie trotzdem
+  const flush = () => { if (acc && acc.d >= reps.dist * 0.8 && acc.d <= reps.dist * 1.15) segs.push({ d: acc.d, t: acc.t, hr: acc.hrt ? Math.round(acc.hr / acc.hrt) : null, i: acc.last }); };
   for (const l of L) {
-    if (!fast(l) || (acc && l.i !== acc.last + 1)) acc = null;
+    if (!fast(l) || (acc && l.i !== acc.last + 1)) { flush(); acc = null; }
     if (!fast(l)) continue;
     acc = acc || { d: 0, t: 0, hr: 0, hrt: 0, last: l.i };
     acc.d += l.d; acc.t += l.t; acc.last = l.i;
@@ -38,13 +40,81 @@ export function segmentRuns(laps, planText) {
       acc = null;
     }
   }
+  flush();
   if (segs.length < Math.min(2, reps.n)) return null;
   // Mehr als geplant: die schnellsten n behalten (der Rest ist Mehrarbeit), Reihenfolge bleibt
   const pick = segs.length > reps.n ? [...segs].sort((a, b) => a.t / a.d - b.t / b.d).slice(0, reps.n).sort((a, b) => a.i - b.i) : segs;
   return pick.map(({ d, t, hr }) => ({ d, t, hr }));
 }
 
+
 const distLabel = (m) => (m >= 1000 ? `${(m / 1000).toString().replace(".", ",")} km` : `${m} m`);
+
+/** Alle Wiederholungs-Blöcke des Plans in Reihenfolge, z. B. «Einlaufen 1 km → Steigerungen 4×100 m» und «10×400 m …, Trabpause 9×200 m»
+ * -> [{n, dist, label}] (label «Steigerung» oder die Strecke, z. B. «400 m») */
+export function planBlocks(lines) {
+  const parts = (Array.isArray(lines) ? lines : [lines]).flatMap((t) => String(t || "").split(/\n|→/));
+  return parts.map((t) => ({ t, r: parseReps(t) })).filter((x) => x.r).map(({ t, r }) => ({ n: r.n, dist: r.dist, label: /steigerung/i.test(t) ? "Steigerung" : distLabel(r.dist) }));
+}
+
+/**
+ * Ablauf einer Lauf-Einheit mit mehreren Blöcken (Einlaufen, Steigerungen, Intervalle mit Trabpause, Auslaufen) aus den Runden der Uhr.
+ * Je Block, in Plan-Reihenfolge: Runden mit passender Strecke (±20 %, kurze Steigerungen ±30 %, weil GPS auf der Bahn oft zu kurz misst)
+ * und schnellem Tempo (bis 30 % langsamer als die schnellste) sind die Wiederholungen, je Runde eine (Lap manuell gedrückt).
+ * Gilt nur bei mindestens zwei Blöcken; findet ein Block keine zwei Wiederholungen, gibt es null (dann bleibt die bisherige Erkennung).
+ * -> {laps, blocks: [{n, dist, label, reps: [{i, d, t, hr}]}], phase: ["warm"|"work"|"rest"|"cool"], label: [Text je Runde]} oder null
+ */
+export function runBlocks(laps, lines) {
+  const blocks = planBlocks(lines);
+  if (blocks.length < 2) return null;
+  const L = (laps || []).filter((l) => l && l.t > 0);
+  const out = [];
+  let from = 0;
+  for (const b of blocks) {
+    const short = b.dist <= 200, tol = short ? 0.3 : 0.2;
+    const cand = [];
+    for (let i = from; i < L.length; i++) {
+      const l = L[i];
+      if (l.d >= b.dist * (1 - tol) && l.d <= b.dist * (1 + tol) && l.t >= (short ? 8 : 20)) cand.push({ i, p: l.t / (l.d / 1000) });
+    }
+    if (!cand.length) return null;
+    const best = Math.min(...cand.map((c) => c.p));
+    const fast = cand.filter((c) => c.p <= best * 1.3);
+    const reps = [];
+    for (const c of fast) {
+      if (reps.length >= b.n) break;
+      if (reps.length && c.i - reps[reps.length - 1] > 3) break; // grosse Lücke: der Block ist vorbei
+      reps.push(c.i);
+    }
+    if (reps.length < Math.min(2, b.n)) return null;
+    out.push({ ...b, reps: reps.map((i) => ({ i, d: L[i].d, t: L[i].t, hr: L[i].hr || null })) });
+    from = reps[reps.length - 1] + 1;
+  }
+  const phase = L.map(() => "rest"), label = L.map(() => "Pause");
+  const first = out[0].reps[0].i, last = out[out.length - 1].reps[out[out.length - 1].reps.length - 1].i;
+  const standing = (l) => l.t >= 20 && (l.d || 0) < 0.3 * l.t; // kaum Strecke: stehende Pause
+  L.forEach((l, i) => {
+    if (i < first && !standing(l)) { phase[i] = "warm"; label[i] = "Einlaufen"; }
+    if (i > last && !standing(l)) { phase[i] = "cool"; label[i] = "Auslaufen"; }
+  });
+  for (const b of out) {
+    b.reps.forEach((r, k) => { phase[r.i] = "work"; label[r.i] = `${b.label} ${k + 1}`; });
+    for (let i = b.reps[0].i + 1; i < b.reps[b.reps.length - 1].i; i++) if (phase[i] === "rest" && !standing(L[i])) label[i] = "Trabpause";
+  }
+  return { laps: L, blocks: out, phase, label };
+}
+
+/** Kurztext aller Blöcke, z. B. «4×100 m: 0:21 · 0:22 | 10×400 m: 1:29 · 1:24 … (Ø 3:52/km)». Ohne Block-Erkennung "". */
+export function blockSummary(act, lines) {
+  const r = act && act.laps ? runBlocks(act.laps, lines) : null;
+  if (!r) return "";
+  return r.blocks.map((b) => {
+    const vals = b.reps.map((x) => (b.dist === 1000 ? mmss(x.t / (x.d / 1000)) : mmss(x.t)));
+    const d = b.reps.reduce((s, x) => s + x.d, 0), t = b.reps.reduce((s, x) => s + x.t, 0);
+    // Steigerungen: Tempo aus GPS auf 100 m ist zu ungenau, nur die Zeiten
+    return `${b.reps.length}×${distLabel(b.dist)}: ${vals.join(" · ")}${b.dist > 200 && d ? ` (Ø ${mmss(t / (d / 1000))}/km)` : ""}`;
+  }).join(" | ");
+}
 
 /** Kurztext wie "2×2 km: 8:05 · 8:09 (Ø 4:03/km)": Struktur aus dem Plan, Zeiten aus den Runden.
  * Bei 1 km pro Wiederholung steht die Pace, sonst die Zeit je Wiederholung. Ohne passende Runden: bisherige Erkennung. */
@@ -183,7 +253,7 @@ export function watchCheck(act, { steps = null, intervalText = "" } = {}) {
     }
   }
   if (intervalText) {
-    const text = laps.length ? repSummary(act, intervalText) : "";
+    const text = laps.length ? blockSummary(act, intervalText) || repSummary(act, intervalText) : "";
     out.intervals = { state: text ? "ok" : "none", text };
   }
   return out;

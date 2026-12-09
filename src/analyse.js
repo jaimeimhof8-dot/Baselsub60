@@ -79,7 +79,7 @@ export function analyseSession(a) {
   // 4. Uhrdaten: Intervall-Qualität (Tempo-Konstanz)
   const act = a.act;
   if (act && Array.isArray(act.laps) && act.laps.length > 1) {
-    const planned = items.map((x) => x.t).find((t) => parseReps(t)) || "";
+    const planned = items.map((x) => x.t).filter((t) => parseReps(t)).join("\n");
     const iv = intervals(act.laps, planned);
     if (iv.kind === "intervals" && iv.work.length >= 3) {
       const p = iv.work.map((k) => paceOf(act.laps[k])).filter(Boolean);

@@ -14584,7 +14584,7 @@
       </nav>
       <div id="acct"></div>
       <!-- App-Version (gleich wie der Cache-Name in sw.js): zeigt, ob das Gerät die neueste Version ausführt -->
-      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 158</p>
+      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 159</p>
     </div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -14713,7 +14713,7 @@
       import { lockReason, canDrop, shelfStart } from "./src/shelf.js";
       import { fmtLine, lineSlots } from "./src/workout-fmt.js";
       import { normTime } from "./src/timeinput.js";
-      import { repSummary, watchCheck, alignFuzzy, segmentRuns } from "./src/laps.js";
+      import { repSummary, blockSummary, watchCheck, alignFuzzy, segmentRuns } from "./src/laps.js";
       import { intervalOf, raiseProposal, shiftDays, judgeSession } from "./src/tempo.js";
       import { alignLaps } from "./src/align.js";
       import { simSteps } from "./src/simsteps.js";
@@ -15417,10 +15417,10 @@
         const e = rc().byDay[i],
           g = acts.every((a) => a.src === "garmin");
         let h = `<div class="sbox${g ? " g" : ""}"><b>${g ? "Garmin" : acts.some((a) => a.src === "garmin") ? "Strava / Garmin" : "Strava"}</b> · ${e.match ? "passt zur Einheit" : "andere Sportart als geplant"}`;
-        const ivText = p && p.i ? p.i.find((t) => dash.parseReps(t)) || "" : "";
+        const ivText = p && p.i ? dash.repText(p.i) : "";
         for (const a of acts) {
           h += `<div class="mt-1">${esc(a.name)} – ${esc(strava.summary(a))}</div>`;
-          const rs = ivText ? repSummary(a, ivText) : "";
+          const rs = ivText ? blockSummary(a, ivText) || repSummary(a, ivText) : "";
           if (rs) h += `<div class="sub mt-1">Intervalle ${esc(rs)}</div>`;
           h += takeCheck(i, p, a, n, done, ivText);
         }
@@ -15514,7 +15514,7 @@
           dp = r && { quality: Math.round(r.quality * 100) / 100, hrUsed: r.hrUsed, tail: r.tail, incomplete: r.incomplete, cost: r.cost, level: r.level || null, wait: r.wait || [],
             steps: steps.map((st, k) => ({ k, kind: st.kind, name: st.name || "", goal: st.goal || 0, laps: r.span[k], pair: r.pair[k] || undefined, t: r.times[k], sure: r.sure[k], why: r.why[k] || undefined })) };
         } catch (e) { dp = { error: String(e) }; }
-        try { check = watchCheck(a, { steps, intervalText: p && p.i ? p.i.find((t) => dash.parseReps(t)) || "" : "" }); } catch (e) { check = { error: String(e) }; }
+        try { check = watchCheck(a, { steps, intervalText: p && p.i ? dash.repText(p.i) : "" }); } catch (e) { check = { error: String(e) }; }
         return JSON.stringify({
           v: 3,
           act: { id: a.id, src: a.src, type: a.type, group: a.group, date: a.date, start: a.start, time: a.time, dist: a.dist, lapsV: a.lapsV },
@@ -15584,7 +15584,9 @@
           msg = `${js.length} von ${p.i.length} Zeilen abgehakt, Zeiten aus den Runden${part ? ` (${part} teilweise gelaufen)` : ""}`;
         } else if (a) {
           const sum = strava.summary(a),
-            r = p.i.findIndex((t) => dash.parseReps(t));
+            mainR = dash.parseReps(dash.repText(p.i)),
+            // Hauptblock (z. B. 10×400 m), nicht die erste Zeile mit Wiederholungen (z. B. Steigerungen beim Einlaufen)
+            r = p.i.findIndex((t) => { const q = dash.parseReps(t); return q && mainR && q.n === mainR.n && q.dist === mainR.dist; });
           if (
             (p.k === "lauf" || p.k === "bike") &&
             r >= 0 &&
@@ -18234,7 +18236,7 @@
                   p = i >= 0 && i <= LAST ? dayPlan(i) : null,
                   rs = repSummary(
                     a,
-                    p && p.i ? p.i.find((t) => dash.parseReps(t)) || "" : "",
+                    p && p.i ? dash.repText(p.i) : "",
                   ),
                   d = isoToDate(a.date);
                 return `<div class="act"><div class="d">${DAYS[(d.getDay() + 6) % 7]}<b>${d.getDate()}</b></div><div><b>${esc(a.name || strava.SPORT_LABEL[a.group])}</b> <span class="badge ${srcCls(a)}">${srcName(a)}</span><div class="sub">${esc(strava.summary(a))}</div>${rs ? `<div class="sub mt-1">Intervalle ${esc(rs)}</div>` : ""}</div></div>`;
@@ -21611,7 +21613,7 @@
       /* Phasen (Arbeit/Pause/Ein-/Auslaufen) und Kennzahlen einer Uhr-Aktivität; maxHr = höchster je gemessener Puls (Zonen-Referenz) */
       function s7Work(p, act) {
         const steps = s7Steps(p),
-          planText = (p.i || []).find((t) => dash.parseReps(t)) || "",
+          planText = dash.repText(p.i),
           ph = splitPhases(act && act.laps, { steps, planText }),
           maxHr = Math.max(0, ...Object.values(S.strava.acts).map((a) => a.maxHr || 0)) || null;
         return { ph, st: phaseStats(ph, { steps, maxHr }) };
@@ -21625,7 +21627,7 @@
           dk = keyI(i),
           isK = p.k === "kraft",
           maxHr = Math.max(0, ...Object.values(S.strava.acts).map((a) => a.maxHr || 0)) || null,
-          planText = (p.i || []).find((t) => dash.parseReps(t)) || "",
+          planText = dash.repText(p.i),
           pick = (list) => list.find((a) => a.laps && a.laps.length) || list[0] || null,
           fit = acts.filter((a) => strava.fits(p.k, a.group)),
           // Einzelne Aktivität: wie bisher die einzige. Mehrere: die zum Plan passende ist «Geplant», alle anderen «Zusätzlich».
@@ -21885,8 +21887,11 @@
         ph.laps.forEach((l, k) => {
           const t0 = t, phz = ph.phase[k], sub = ph.sub[k] || "run";
           t += l.t;
-          const run = phz === "work" && sub === "run" && l.d >= 100;
-          const label = phz === "warm" ? "Warm up" : phz === "cool" ? "Auslaufen" : phz === "rest" ? "Pause" : phz === "work" ? (run ? "Lauf " + ++r : "Station " + ++s) : "Abschnitt";
+          // Block-Erkennung (Steigerungen + Intervalle): eigene Namen je Runde, Steigerungen zählen trotz GPS unter 100 m als Lauf
+          const named = ph.label && ph.label[k];
+          const run = phz === "work" && sub === "run" && (l.d >= 100 || !!named);
+          const label = named || (phz === "warm" ? "Warm up" : phz === "cool" ? "Auslaufen" : phz === "rest" ? "Pause" : phz === "work" ? (run ? "Lauf " + ++r : "Station " + ++s) : "Abschnitt");
+          if (named && run) ++r;
           out.push({ t0, t1: t, label, phase: phz, run, k: run ? r : 0, d: l.d || 0, hr: l.hr || null, w: l.w || null });
         });
         return out;
@@ -22119,7 +22124,7 @@
             pa = e && e.state === "ok" && e.acts.length && me ? pickAct(e.acts, me.group) : null;
           if (!me || !pa) body = c.hint ? c.hint.replace(/class="[^"]*"/g, 'class="an3-note"') : anEmpty("Der Vergleich mit " + esc(PARTNER) + " lädt.");
           else {
-            const planText = (p.i || []).find((t) => dash.parseReps(t)) || "", Wm = s7Work(p, me), Wp = s7Work(p, pa);
+            const planText = dash.repText(p.i), Wm = s7Work(p, me), Wp = s7Work(p, pa);
             const pm = intervalPlan(Wm.ph, planText), pp = intervalPlan(Wp.ph, planText), im = anIntervals(Wm.ph, pm), ip = anIntervals(Wp.ph, pp);
             const wk = (W) => (W.st && W.st.work) || {}, dr = (W) => (W.st && W.st.drift ? sg(W.st.drift.bpm) : "–");
             const rows = [
@@ -22532,7 +22537,7 @@
           if (!(st.done > 0 || rpe != null || act)) continue;
           list.push({
             i, label: shortDay(i), title: s7Title(p.t), kind: p.k, act,
-            steps: s7Steps(p), planText: (p.i || []).find((t) => dash.parseReps(t)) || "",
+            steps: s7Steps(p), planText: dash.repText(p.i),
             maxHr: Math.max(0, ...Object.values(S.strava.acts).map((a) => a.maxHr || 0)) || null,
             done: st.done, n: st.n, rpe, garminOn: gmOn(),
           });

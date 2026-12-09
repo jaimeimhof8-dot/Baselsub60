@@ -50,3 +50,16 @@ export function calFor({ dist, dur, kmh, curCal = 1 }) {
   const measured = (dist / dur) * 3.6, f = (curCal || 1) * (kmh / measured);
   return f >= 0.5 && f <= 2 ? f : null;
 }
+
+/**
+ * Laufband-Intervalle nach Rundenzeit: Die Zeit je Wiederholung stimmt, die Strecke der Uhr nicht. Hat die Phasen-Erkennung die Blöcke
+ * aus dem Plan gefunden (ph.blocks, laps.js runBlocks), bekommt jede Wiederholung die geplante Strecke (z. B. 400 m), die Zeit bleibt.
+ * Gibt ein neues ph mit tmPlan = true zurück, sonst das unveränderte ph.
+ */
+export function planDistPhases(ph) {
+  if (!ph || !Array.isArray(ph.blocks) || !ph.blocks.length || !Array.isArray(ph.laps)) return ph;
+  const laps = ph.laps.slice();
+  let n = 0;
+  for (const b of ph.blocks) for (const r of b.reps || []) if (laps[r.i] && b.dist > 0) { laps[r.i] = { ...laps[r.i], d: b.dist }; n++; }
+  return n ? { ...ph, laps, tmPlan: true } : ph;
+}

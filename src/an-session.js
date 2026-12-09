@@ -76,13 +76,13 @@ const num = (k, v, unit = "", tone = "") => ({ k, v, unit, tone });
 const na = (k, why) => ({ k, v: "–", unit: "", tone: "", na: true, why });
 
 /** Zeile «Datenlage» unter dem Ergebnis: Quelle, Runden, Auflösung, Puls, Zonen, Phasen. -> {text, tone: "" | "warn"} */
-export function dataState(act, S, { zones = null, conf = null, hrCover = true } = {}) {
+export function dataState(act, S, { zones = null, conf = null, hrCover = true, tmPlan = false } = {}) {
   if (!act) return { text: "keine Uhr-Aktivität gefunden", tone: "warn" };
   const parts = [act.src === "garmin" ? "Garmin" : act.src === "strava" ? "Strava" : "Uhr"];
   if (act.laps && act.laps.length) parts.push(`${act.laps.length} Runden`);
   let tone = "";
   // Laufband: Strecke und Tempo schätzt die Uhr aus der Armbewegung, bis das echte Tempo eingetragen ist (treadmill.js)
-  if (isTreadmill(act)) { if (act.cal) parts.push("Laufband-Tempo korrigiert"); else { parts.push("Laufband: Tempo von der Uhr geschätzt"); tone = "warn"; } }
+  if (isTreadmill(act)) { if (act.cal) parts.push("Laufband-Tempo korrigiert"); else if (tmPlan) parts.push("Laufband: Strecke aus dem Plan, Zeit der Uhr"); else { parts.push("Laufband: Tempo von der Uhr geschätzt"); tone = "warn"; } }
   if (S && S.src === "series") {
     const res = S.res || Math.max(1, Math.round((S.t[S.t.length - 1] - S.t[0]) / Math.max(1, S.t.length - 1)));
     if (res <= 1) parts.push("1-s-Daten");
@@ -114,8 +114,8 @@ function chartOf(kind, S, zb, ivBands) {
  * maxHr (Rückfall für Zonen), zone2 (Plan nennt Zone 2), conf (Sicherheit der Phasen-Erkennung).
  * -> {kind, headline: {big, label, status: {text, tone} | null}, numbers (Stationstag 5, sonst ≤ 3), garmin[≤3], dataState, chart, tabs}
  */
-export function anSessionModel({ kind, act, d = null, ivs = [], maxHr = null, zone2 = false, conf = null }) {
-  const S = act ? seriesOf(act) : null, zb = zoneBoundsOf(act, maxHr), out = { kind, headline: { big: "", label: "", status: null }, numbers: [], garmin: [], dataState: dataState(act, S, { zones: zb, conf: kind === "interval" || kind === "compromise" || kind === "station" ? conf : null }), chart: chartOf(kind, S, zb, ivs), tabs: [] };
+export function anSessionModel({ kind, act, d = null, ivs = [], maxHr = null, zone2 = false, conf = null, tmPlan = false }) {
+  const S = act ? seriesOf(act) : null, zb = zoneBoundsOf(act, maxHr), out = { kind, headline: { big: "", label: "", status: null }, numbers: [], garmin: [], dataState: dataState(act, S, { zones: zb, conf: kind === "interval" || kind === "compromise" || kind === "station" ? conf : null, tmPlan }), chart: chartOf(kind, S, zb, ivs), tabs: [] };
   if (act && act.te) { if (act.te.a > 0) out.garmin.push({ k: "Effekt aerob", v: String(act.te.a).replace(".", ",") }); if (act.te.n > 0) out.garmin.push({ k: "Effekt anaerob", v: String(act.te.n).replace(".", ",") }); }
   if (act && act.load) out.garmin.push({ k: "Belastung", v: String(act.load) });
   out.garmin = out.garmin.slice(0, 3);
@@ -126,7 +126,7 @@ export function anSessionModel({ kind, act, d = null, ivs = [], maxHr = null, zo
   if (kind === "interval") {
     const plan = d && d.plan;
     // Laufband ohne eingetragenes Tempo: kein Urteil «verfehlt», die Pace der Uhr ist dort nur geschätzt
-    const guess = isTreadmill(act) && !act.cal;
+    const guess = isTreadmill(act) && !act.cal && !tmPlan;
     out.headline = plan ? { big: `${plan.hit} von ${plan.n}`, label: "Intervalle im Ziel", status: guess ? { text: "Pace geschätzt (Laufband)", tone: "warn" } : plan.n - plan.hit ? { text: `${plan.n - plan.hit} verfehlt`, tone: "bad" } : { text: "alle im Ziel", tone: "ok" } } : { big: "–", label: "kein Zieltempo im Plan", status: null };
     const dur = ivs.reduce((s, q) => s + (q.t1 - q.t0), 0), dist = ivs.reduce((s, q) => s + (q.d || 0), 0);
     out.numbers.push(dist > 0 ? num("Pace Arbeit", mmss(dur / (dist / 1000)), "/km") : na("Pace Arbeit", "keine Arbeitsrunden erkannt"));

@@ -1,6 +1,7 @@
 // Dashboard nach dem Training, Fassung 3 (Datenplan docs/dashboard-planung.md): wenige Zahlen, kein Urteil, keine Anstrengung (RPE).
 // Reine Funktionen ohne DOM; die Anzeige ruft dashV3Html() und anCardHtml() auf. Fehlende Daten heissen «keine Daten, Grund: …», nie eine erfundene Zahl.
 import { mmss } from "./util.js";
+import { parseReps } from "./dashboard.js";
 
 const sg = (n) => (n > 0 ? "+" : n < 0 ? "−" : "±") + Math.abs(n);
 const de = (n, d = 1) => n.toFixed(d).replace(".", ",");
@@ -16,15 +17,22 @@ export function planGoal(planText) {
   return m ? +m[1] * 60 + +m[2] : null;
 }
 
-/** Plan gegen Ist für Intervall-Läufe: Ziel = Zieltempo × Distanz der Runde. null ohne Zieltempo oder ohne Arbeitsrunden. */
+/** Plan gegen Ist für Intervall-Läufe: Ziel = Zieltempo × Distanz der Runde. null ohne Zieltempo oder ohne Arbeitsrunden.
+ *  Mit erkannten Blöcken (ph.blocks: Steigerungen, 10×400 m …) zählt nur der Hauptblock, mit dem Zieltempo aus seiner eigenen Planzeile.
+ *  Zeilen: {name, goal, t, diff, li (Index der Runde in ph.laps)} */
 export function intervalPlan(ph, planText) {
-  const goal = planGoal(planText);
-  if (!goal || !ph || !ph.laps || !ph.laps.length) return null;
+  if (!ph || !ph.laps || !ph.laps.length) return null;
+  const main = parseReps(planText), lines = String(planText || "").split("\n");
+  const line = main ? lines.find((t) => { const r = parseReps(t); return r && r.n === main.n && r.dist === main.dist; }) : null;
+  const goal = planGoal(line || planText);
+  if (!goal) return null;
+  const blk = main && Array.isArray(ph.blocks) ? ph.blocks.find((b) => b.dist === main.dist && b.n === main.n) : null;
+  const only = blk ? new Set(blk.reps.map((r) => r.i)) : null;
   const rows = [];
   ph.laps.forEach((l, i) => {
-    if (ph.phase[i] !== "work" || (ph.sub[i] || "run") !== "run" || !(l.d >= 100)) return;
+    if (ph.phase[i] !== "work" || (ph.sub[i] || "run") !== "run" || !(l.d >= 100) || (only && !only.has(i))) return;
     const g = Math.round(goal * (l.d / 1000));
-    rows.push({ name: `Intervall ${rows.length + 1}`, goal: g, t: Math.round(l.t), diff: Math.round(l.t - g) });
+    rows.push({ name: `Intervall ${rows.length + 1}`, goal: g, t: Math.round(l.t), diff: Math.round(l.t - g), li: i });
   });
   return rows.length ? { rows, hit: rows.filter((r) => r.diff <= 0).length, n: rows.length, goalPace: goal } : null;
 }
@@ -128,7 +136,7 @@ export function dashV3({ kind, act, ph, st, planText = "", facts = {}, prev = nu
 
   // Plan gegen Ist: Stationstag aus den Plan-Schritten, Intervall-Lauf aus Zieltempo × Distanz
   const plan = isS ? (st && st.plan ? { rows: st.plan.rows, hit: st.plan.hit, n: st.plan.n } : null) : intervalPlan(ph, planText);
-  out.plan = plan ? { rows: plan.rows.map((r) => ({ name: r.name, kind: r.kind, goal: r.goal, t: r.t, hr: r.hr ?? null, diff: r.diff })), hit: plan.hit, n: plan.n } : null;
+  out.plan = plan ? { rows: plan.rows.map((r) => ({ name: r.name, kind: r.kind, goal: r.goal, t: r.t, hr: r.hr ?? null, diff: r.diff, ...(r.li != null ? { li: r.li } : {}) })), hit: plan.hit, n: plan.n } : null;
 
   // Vergleich mit der letzten Einheit
   if (prev) {

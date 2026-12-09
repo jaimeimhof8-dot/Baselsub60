@@ -14584,7 +14584,7 @@
       </nav>
       <div id="acct"></div>
       <!-- App-Version (gleich wie der Cache-Name in sw.js): zeigt, ob das Gerät die neueste Version ausführt -->
-      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 162</p>
+      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 163</p>
     </div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -14686,7 +14686,7 @@
       import { dashV3, dashV3Html, anCardHtml, actHeaderHtml, intervalPlan } from "./src/dash-v3.js";
       import { anHead, anPicker, anResultHtml, anProgHtml, anSection, anTabsHtml, anTableHtml, anZonesHtml, anKvHtml, anEmpty, anCoachHtml, anProposalHtml, anCoachFoot, anPeriodHtml, anTrendHtml, anWeeksHtml, anListHtml, anCmpHtml, anChartData, anChartHtml, anRangeHtml, anPaintAll, attachAnChart } from "./src/an-ui.js";
       import { sessionKind, anSessionModel, zoneRows, kmSplits, timeBlocks, elevGain } from "./src/an-session.js";
-      import { isTreadmill, applyCal, parseSpeed, calFor } from "./src/treadmill.js";
+      import { isTreadmill, applyCal, parseSpeed, calFor, planDistPhases } from "./src/treadmill.js";
       import { seriesOf as anSeriesOf } from "./src/series.js";
       import { compareSessions, pickAct } from "./src/compare.js";
       import { comparePanelHtml, attachCharts } from "./src/charts.js";
@@ -21616,7 +21616,9 @@
       function s7Work(p, act) {
         const steps = s7Steps(p),
           planText = dash.repText(p.i),
-          ph = splitPhases(act && act.laps, { steps, planText }),
+          ph0 = splitPhases(act && act.laps, { steps, planText }),
+          // Laufband ohne eingetragenes Tempo: je Wiederholung die geplante Strecke, die Rundenzeit der Uhr bleibt (src/treadmill.js)
+          ph = isTreadmill(act) && !act.cal ? planDistPhases(ph0) : ph0,
           maxHr = Math.max(0, ...Object.values(S.strava.acts).map((a) => a.maxHr || 0)) || null;
         return { ph, st: phaseStats(ph, { steps, maxHr }) };
       }
@@ -21894,13 +21896,15 @@
           const run = phz === "work" && sub === "run" && (l.d >= 100 || !!named);
           const label = named || (phz === "warm" ? "Warm up" : phz === "cool" ? "Auslaufen" : phz === "rest" ? "Pause" : phz === "work" ? (run ? "Lauf " + ++r : "Station " + ++s) : "Abschnitt");
           if (named && run) ++r;
-          out.push({ t0, t1: t, label, phase: phz, run, k: run ? r : 0, d: l.d || 0, hr: l.hr || null, w: l.w || null });
+          out.push({ t0, t1: t, label, phase: phz, run, k: run ? r : 0, d: l.d || 0, hr: l.hr || null, w: l.w || null, li: k });
         });
         return out;
       }
       /* Arbeitsläufe (Intervalle) mit Zeitbereich, Pace, Puls und Abweichung vom Ziel */
       function anIntervals(ph, plan) {
-        return anSections(ph).filter((s) => s.run).map((s, n) => ({ k: s.k, t0: s.t0, t1: s.t1, d: s.d, pace: (s.t1 - s.t0) / (s.d / 1000), hr: s.hr, diff: plan && plan.rows[n] ? plan.rows[n].diff : null, label: s.label }));
+        // Abweichung über den Runden-Index (li): Steigerungen zählen als Lauf, stehen aber nicht im Ziel-Vergleich des Hauptblocks
+        const byLi = (s, n) => { if (!plan) return null; const r = plan.rows.some((x) => x.li != null) ? plan.rows.find((x) => x.li === s.li) : plan.rows[n]; return r ? r.diff : null; };
+        return anSections(ph).filter((s) => s.run).map((s, n) => ({ k: s.k, t0: s.t0, t1: s.t1, d: s.d, pace: (s.t1 - s.t0) / (s.d / 1000), hr: s.hr, diff: byLi(s, n), label: s.label }));
       }
       const anMeta = (act) => (act ? [act.time ? Math.round(act.time / 60) + " min" : "", act.dist ? (act.dist / 1000).toFixed(1).replace(".", ",") + " km" : ""].filter(Boolean).join(" · ") : "");
       /* Prognose vor und nach einer Simulation: nur wenn der Tag ein Simulationsergebnis hat, das die Rennprognose bewegt */
@@ -22061,7 +22065,7 @@
         const b = blocks.find((x) => x.planned) || blocks[0];
         if (!b || !b.d) return anEmpty("Für diese Einheit gibt es noch keine Auswertung.");
         const { d, act, ph, maxHr } = b, kind = sessionKind(p, act), secs = anSections(ph), ivs = anIntervals(ph, d.plan);
-        const model = anSessionModel({ kind, act, d, ivs, maxHr, zone2: /Zone\s*2/i.test(p.t || "") || (p.i || []).some((t) => /Zone\s*2/i.test(t)), conf: ph && ph.conf });
+        const model = anSessionModel({ kind, act, d, ivs, maxHr, zone2: /Zone\s*2/i.test(p.t || "") || (p.i || []).some((t) => /Zone\s*2/i.test(t)), conf: ph && ph.conf, tmPlan: !!(ph && ph.tmPlan) });
         const S0 = act ? anSeriesOf(act) : null, key = "an-" + dk;
         const bands = (kind === "interval" || kind === "compromise" ? ivs : []).map((q) => ({ k: q.k, t0: q.t0, t1: q.t1, label: q.label }));
         const sections = secs.map((s) => ({ t0: s.t0, t1: s.t1, label: s.label }));
@@ -22070,7 +22074,7 @@
         const col = `var(--${p.k})`, fc = anForecast(i);
         const meta = [S6_KIND[p.k] || p.k, shortDay(i), anMeta(act)].filter(Boolean).join(" · ");
         const c = { key, act, S0, d, secs, ivs, maxHr, model, kind };
-        return anResultHtml(model, { meta, title: s7Title(p.t), color: col }, esc) + anTreadmillHtml(act, kind, ivs) + anProgHtml(fc)
+        return anResultHtml(model, { meta, title: s7Title(p.t), color: col }, esc) + (ph && ph.tmPlan ? "" : anTreadmillHtml(act, kind, ivs)) + anProgHtml(fc)
           + (cd ? anSection("Diagramme", anChartHtml(key, cd)) + anRangeHtml(key) : "")
           + anTabsHtml(tabs, tab) + (tab ? `<div id="an3-sub">${anSubHtml(kind, tab, c)}</div>` : "")
           + anCoach(i, p, c) + `<div class="an3-pad"></div>`;

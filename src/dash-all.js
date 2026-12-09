@@ -3,6 +3,7 @@
 // darum sehen alte und neue Einheiten immer den aktuellen Rechenstand. Reine Funktionen, ohne DOM.
 import { splitPhases, phaseStats, workDash, confText } from "./session-dash.js";
 import { mmss } from "./util.js";
+import { isTreadmill, planDistPhases } from "./treadmill.js";
 
 const SRC = { garmin: "Garmin", strava: "Strava" };
 
@@ -35,7 +36,8 @@ export function dataState(act, { garminOn = false } = {}) {
 export function reviewOne(e) {
   const act = e.act || null;
   const data = dataState(act, { garminOn: e.garminOn });
-  const ph = splitPhases(act && act.laps, { steps: e.steps || null, planText: e.planText || "" });
+  const ph0 = splitPhases(act && act.laps, { steps: e.steps || null, planText: e.planText || "" });
+  const ph = isTreadmill(act) && !act.cal ? planDistPhases(ph0) : ph0; // Laufband: geplante Strecke je Wiederholung, Zeit der Uhr
   const st = phaseStats(ph, { steps: e.steps || null, maxHr: e.maxHr || null });
   const wd = workDash(st);
   const w = st.work;

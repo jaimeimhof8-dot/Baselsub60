@@ -4,6 +4,7 @@ import { seriesOf, hrZones, zoneTimes } from "./series.js";
 import { mmss } from "./util.js";
 import { DRIFT_WARN } from "./dash-v3.js";
 import { simSteps } from "./simsteps.js";
+import { isTreadmill } from "./treadmill.js";
 
 /** Ab dieser Entkopplung Leistung zu Puls (%, erste zu zweiter Hälfte) gilt eine lockere Radeinheit als «Puls driftet». */
 export const DECOUPLE_WARN = 5;
@@ -80,6 +81,8 @@ export function dataState(act, S, { zones = null, conf = null, hrCover = true } 
   const parts = [act.src === "garmin" ? "Garmin" : act.src === "strava" ? "Strava" : "Uhr"];
   if (act.laps && act.laps.length) parts.push(`${act.laps.length} Runden`);
   let tone = "";
+  // Laufband: Strecke und Tempo schätzt die Uhr aus der Armbewegung, bis das echte Tempo eingetragen ist (treadmill.js)
+  if (isTreadmill(act)) { if (act.cal) parts.push("Laufband-Tempo korrigiert"); else { parts.push("Laufband: Tempo von der Uhr geschätzt"); tone = "warn"; } }
   if (S && S.src === "series") {
     const res = S.res || Math.max(1, Math.round((S.t[S.t.length - 1] - S.t[0]) / Math.max(1, S.t.length - 1)));
     if (res <= 1) parts.push("1-s-Daten");
@@ -122,7 +125,9 @@ export function anSessionModel({ kind, act, d = null, ivs = [], maxHr = null, zo
 
   if (kind === "interval") {
     const plan = d && d.plan;
-    out.headline = plan ? { big: `${plan.hit} von ${plan.n}`, label: "Intervalle im Ziel", status: plan.n - plan.hit ? { text: `${plan.n - plan.hit} verfehlt`, tone: "bad" } : { text: "alle im Ziel", tone: "ok" } } : { big: "–", label: "kein Zieltempo im Plan", status: null };
+    // Laufband ohne eingetragenes Tempo: kein Urteil «verfehlt», die Pace der Uhr ist dort nur geschätzt
+    const guess = isTreadmill(act) && !act.cal;
+    out.headline = plan ? { big: `${plan.hit} von ${plan.n}`, label: "Intervalle im Ziel", status: guess ? { text: "Pace geschätzt (Laufband)", tone: "warn" } : plan.n - plan.hit ? { text: `${plan.n - plan.hit} verfehlt`, tone: "bad" } : { text: "alle im Ziel", tone: "ok" } } : { big: "–", label: "kein Zieltempo im Plan", status: null };
     const dur = ivs.reduce((s, q) => s + (q.t1 - q.t0), 0), dist = ivs.reduce((s, q) => s + (q.d || 0), 0);
     out.numbers.push(dist > 0 ? num("Pace Arbeit", mmss(dur / (dist / 1000)), "/km") : na("Pace Arbeit", "keine Arbeitsrunden erkannt"));
     const hrs = ivs.map((q) => q.hr).filter(ok);

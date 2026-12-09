@@ -3,6 +3,7 @@
 // Die Garmin-Antworten werden schon auf dem Server reduziert (supabase/functions/garmin/reduce.js).
 import { relevant } from "./ingest.js";
 import { fillSeriesLaps } from "./series-laps.js";
+import { applyCal } from "./treadmill.js";
 
 export const MSG = {
   notDeployed: "Garmin ist auf dem Server noch nicht eingerichtet (Edge Function „garmin“, siehe SETUP.md).",
@@ -88,7 +89,8 @@ export function mergeActs(store, list, minDate = "") {
     if (!a || !a.date || a.date < minDate || !relevant(a)) continue;
     // Bereits geladene Runden behalten, wenn die neue Version keine mitbringt
     // got = Zeitpunkt der ersten Übernahme (bleibt bei späteren Abrufen erhalten, für die Anzeige «Übernommen am»)
-    if (store[a.id]) { const got = store[a.id].got || a.got; store[a.id] = { ...(!a.laps && store[a.id].laps ? { ...a, laps: store[a.id].laps, lapsV: store[a.id].lapsV, ...(store[a.id].lapsFrom ? { lapsFrom: store[a.id].lapsFrom } : {}) } : a), ...(!a.series && store[a.id].series ? { series: store[a.id].series } : {}), ...(!a.zones && store[a.id].zones ? { zones: store[a.id].zones } : {}), ...(!a.zones && !a.zonesTried && store[a.id].zonesTried ? { zonesTried: 1 } : {}), ...(!a.seriesTried && !a.series && store[a.id].seriesTried ? { seriesTried: 1 } : {}), ...(got ? { got } : {}) }; continue; }
+    // Laufband-Korrektur (treadmill.js): alte Werte erst auf die Rohdaten der Uhr zurückrechnen, nach dem Zusammenführen wieder anwenden
+    if (store[a.id]) { const cal = store[a.id].cal; if (cal) applyCal(store[a.id], 1); const got = store[a.id].got || a.got; store[a.id] = { ...(!a.laps && store[a.id].laps ? { ...a, laps: store[a.id].laps, lapsV: store[a.id].lapsV, ...(store[a.id].lapsFrom ? { lapsFrom: store[a.id].lapsFrom } : {}) } : a), ...(!a.series && store[a.id].series ? { series: store[a.id].series } : {}), ...(!a.zones && store[a.id].zones ? { zones: store[a.id].zones } : {}), ...(!a.zones && !a.zonesTried && store[a.id].zonesTried ? { zonesTried: 1 } : {}), ...(!a.seriesTried && !a.series && store[a.id].seriesTried ? { seriesTried: 1 } : {}), ...(got ? { got } : {}) }; if (cal) applyCal(store[a.id], cal); continue; }
     const dups = Object.values(store).filter((x) => sameAct(x, a));
     if (dups.length && a.src !== "garmin") continue;
     for (const d of dups) delete store[d.id];

@@ -14584,7 +14584,7 @@
       </nav>
       <div id="acct"></div>
       <!-- App-Version (gleich wie der Cache-Name in sw.js): zeigt, ob das Gerät die neueste Version ausführt -->
-      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 161</p>
+      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 162</p>
     </div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -14686,6 +14686,7 @@
       import { dashV3, dashV3Html, anCardHtml, actHeaderHtml, intervalPlan } from "./src/dash-v3.js";
       import { anHead, anPicker, anResultHtml, anProgHtml, anSection, anTabsHtml, anTableHtml, anZonesHtml, anKvHtml, anEmpty, anCoachHtml, anProposalHtml, anCoachFoot, anPeriodHtml, anTrendHtml, anWeeksHtml, anListHtml, anCmpHtml, anChartData, anChartHtml, anRangeHtml, anPaintAll, attachAnChart } from "./src/an-ui.js";
       import { sessionKind, anSessionModel, zoneRows, kmSplits, timeBlocks, elevGain } from "./src/an-session.js";
+      import { isTreadmill, applyCal, parseSpeed, calFor } from "./src/treadmill.js";
       import { seriesOf as anSeriesOf } from "./src/series.js";
       import { compareSessions, pickAct } from "./src/compare.js";
       import { comparePanelHtml, attachCharts } from "./src/charts.js";
@@ -21913,6 +21914,21 @@
       const anHrAt = (S0, t) => { if (!S0 || !S0.hr) return null; let b = 0; for (let i = 0; i < S0.t.length; i++) if (Math.abs(S0.t[i] - t) < Math.abs(S0.t[b] - t)) b = i; return S0.hr[b]; };
       const esc2 = (s) => esc(String(s));
       /* Inhalt des aktiven Reiters unter dem Diagramm */
+      /* Laufband: Die Uhr schätzt Strecke und Tempo aus der Armbewegung. Hier das echte Tempo vom Laufband eintragen (src/treadmill.js).
+         Bei Intervall-Läufen gilt es für die Arbeitsabschnitte, sonst für den ganzen Lauf. */
+      function anTreadmillHtml(act, kind, ivs) {
+        if (!isTreadmill(act)) return "";
+        const iv = kind === "interval" && ivs.some((q) => q.d > 0),
+          dist = iv ? ivs.reduce((s, q) => s + (q.d || 0), 0) : act.dist || 0,
+          dur = iv ? ivs.reduce((s, q) => s + (q.t1 - q.t0), 0) : act.time || 0;
+        if (!(dist > 0 && dur > 0)) return "";
+        const kmh = ((dist / dur) * 3.6).toFixed(1).replace(".", ","), what = iv ? "der Intervalle" : "des ganzen Laufs";
+        const txt = act.cal
+          ? `Korrigiert: Tempo ${what} jetzt ${kmh} km/h (Pace ${mmss(dur / (dist / 1000))}/km). Strecke, Pace und Ziel-Vergleich rechnen damit.`
+          : `Auf dem Laufband schätzt die Uhr das Tempo aus der Armbewegung. Laut Uhr: ${kmh} km/h (Pace ${mmss(dur / (dist / 1000))}/km) ${what}. Trag das Tempo vom Laufband ein, dann stimmen Pace und Ziel-Vergleich.`;
+        const form = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><input id="tm-kmh" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 16,5 oder 3:38" aria-label="Tempo ${what} laut Laufband (km/h oder Pace pro km)" style="flex:1 1 140px;min-height:44px;padding:0 12px;border:1px solid rgba(127,127,127,.35);border-radius:10px;background:rgba(127,127,127,.12);color:inherit;font:inherit"><button type="button" class="s6-btn gold" data-act="tm-cal" data-id="${esc(act.id)}" data-dist="${Math.round(dist)}" data-dur="${Math.round(dur)}">Übernehmen</button>${act.cal ? `<button type="button" class="s6-btn" data-act="tm-reset" data-id="${esc(act.id)}">Uhr-Werte</button>` : ""}</div>`;
+        return anSection("Laufband-Tempo", `<p class="an3-note" style="margin:0">${esc(txt)}</p>${form}<p class="an3-note" style="margin:8px 0 0">km/h wie am Laufband (z. B. 16,5) oder Pace pro km (z. B. 3:38).</p>`);
+      }
       function anSubHtml(kind, tab, c) {
         const { key, act, S0, d, secs, maxHr } = c;
         const sel = (a, b, l) => `${key}|${a}|${b}|${l}`;
@@ -22054,7 +22070,7 @@
         const col = `var(--${p.k})`, fc = anForecast(i);
         const meta = [S6_KIND[p.k] || p.k, shortDay(i), anMeta(act)].filter(Boolean).join(" · ");
         const c = { key, act, S0, d, secs, ivs, maxHr, model, kind };
-        return anResultHtml(model, { meta, title: s7Title(p.t), color: col }, esc) + anProgHtml(fc)
+        return anResultHtml(model, { meta, title: s7Title(p.t), color: col }, esc) + anTreadmillHtml(act, kind, ivs) + anProgHtml(fc)
           + (cd ? anSection("Diagramme", anChartHtml(key, cd)) + anRangeHtml(key) : "")
           + anTabsHtml(tabs, tab) + (tab ? `<div id="an3-sub">${anSubHtml(kind, tab, c)}</div>` : "")
           + anCoach(i, p, c) + `<div class="an3-pad"></div>`;
@@ -25187,6 +25203,21 @@
         }
         if (d.act === "an-run") return runAnalysis(+d.i);
         if (d.act === "an-sub") { anSubTab = d.t || ""; return render(); }
+        if (d.act === "tm-cal" || d.act === "tm-reset") {
+          const a = S.strava.acts[d.id];
+          if (!a) return;
+          if (d.act === "tm-reset") { applyCal(a, 1); toast("Wieder die Werte der Uhr"); }
+          else {
+            const el = document.getElementById("tm-kmh"), kmh = parseSpeed(el && el.value), f = kmh && calFor({ dist: +d.dist, dur: +d.dur, kmh, curCal: a.cal || 1 });
+            if (!kmh) return toast("Bitte km/h (z. B. 16,5) oder Pace pro km (z. B. 3:38) eingeben");
+            if (!f) return toast("Das weicht zu stark von der Uhr ab. Bitte Eingabe prüfen.");
+            applyCal(a, f);
+            toast("Laufband-Tempo übernommen");
+          }
+          RC = null;
+          save();
+          return render();
+        }
         if (d.act === "an-period") { anPeriod = +d.p || 8; return render(); }
         if (d.act === "an-pick") {
           anSel = +d.i;

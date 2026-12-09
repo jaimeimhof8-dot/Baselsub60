@@ -24,7 +24,7 @@
 //       {action: "disconnect"}                   → {ok}
 //       {action: "refresh-all"} + x-cron-secret  → {refreshed, failed}
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { normalizeAct, normalizeLaps, reduceSeries, reduceWell, reduceZones, relevant } from "./reduce.js";
+import { normalizeAct, normalizeLaps, reduceSeries, typedLaps, reduceWell, reduceZones, relevant } from "./reduce.js";
 import { buildWorkout } from "./workout.js";
 import { canSend, putSend, sendTok, withKey, withLogin } from "./tokens.js";
 
@@ -255,13 +255,23 @@ async function sync(ctx: { tok: Tok; dirty: boolean }, from: string, to: string,
       const id = String(a.id).slice(1);
       if (!have.has(a.id as string)) {
         try {
-          const r = await api(ctx, `/activity-service/activity/${id}/splits`);
+          let r = await api(ctx, `/activity-service/activity/${id}/splits`);
+          // Keine Runden über /splits: Grund ins Protokoll, dann die Abschnitte des Workouts (/typedsplits) als Runden versuchen
+          if (r == null || !normalizeLaps(r).length) {
+            console.error("garmin splits leer", a.id, r == null ? "404/204" : "Felder: " + keysOf(r));
+            try {
+              const ts = await api(ctx, `/activity-service/activity/${id}/typedsplits`);
+              const laps = typedLaps(ts);
+              console.error("garmin typedsplits", a.id, ts == null ? "404/204" : laps.length + " Runden, Felder: " + keysOf(ts));
+              if (laps.length) r = { lapDTOs: laps };
+            } catch (e2) { if ((e2 as { code?: string }).code === "relogin") throw e2; console.error("garmin typedsplits fehler", a.id, (e2 as { code?: string; status?: number }).code, (e2 as { status?: number }).status); }
+          }
           // Leere Antwort (404/204) kurz nach dem Hochladen heisst oft «noch nicht bereit»: dann nicht als «geholt» markieren,
           // damit der nächste Abruf es nochmals versucht. Nach 2 Tagen gilt leer als «Uhr hat keine Runden».
           const young = Date.now() - Date.parse(String(a.start || a.date)) < 2 * DAY;
           if (r != null || !young) { a.laps = normalizeLaps(r); a.lapsV = 3; }
         }
-        catch (e) { if ((e as { code?: string }).code === "relogin") throw e; }
+        catch (e) { if ((e as { code?: string }).code === "relogin") throw e; console.error("garmin splits fehler", a.id, (e as { code?: string }).code, (e as { status?: number }).status); }
       }
       if (!needS(a)) return;
       if (rate) { series.left++; return; }

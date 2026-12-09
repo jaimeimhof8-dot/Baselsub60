@@ -54,6 +54,16 @@ export function normalizeLaps(raw) {
   }).filter((l) => l.t > 0);
 }
 
+/** Abschnitte eines Workouts aus /typedsplits ({splits: [{type: "INTERVAL_ACTIVE"|"INTERVAL_RECOVERY"|…, distance, duration, averageHR}]})
+ * als Runden im Format von /splits (lapDTOs). Nur INTERVAL_* (Workout-Schritte); RWD_* (Lauf/Geh-Erkennung) zählt nicht. */
+export function typedLaps(raw) {
+  const list = (raw && (raw.splits || raw.typedSplits || raw.splitDTOs)) || (Array.isArray(raw) ? raw : []);
+  return list
+    .filter((x) => x && /^INTERVAL_/.test(String(x.type || x.splitType || "")))
+    .sort((a, b) => String(a.startTimeGMT || "").localeCompare(String(b.startTimeGMT || "")))
+    .map((x) => ({ distance: x.distance, duration: x.duration || x.elapsedDuration || x.movingDuration, elapsedDuration: x.elapsedDuration, averageHR: x.averageHR, averagePower: x.averagePower, startTimeGMT: x.startTimeGMT }));
+}
+
 /**
  * Erholungswerte pro Tag zusammenführen.
  * raw = {hrv: Antwort von /hrv-service/hrv/daily/{a}/{b}, rhr: Antwort von /userstats-service/wellness/daily/{name},

@@ -90,7 +90,7 @@ const handler = (isTest) => async (req, res) => {
   if (rawPath === "/__feedback/tests-result") return testsApi(req, res, "result");
   const path = normalize(decodeURIComponent(rawPath)).replace(/^([/\\])+/, "");
   if (path === "__feedback") return feedbackApi(req, res);
-  if (path.startsWith("..") || /^(node_modules|test|scripts|supabase|.feedback)/.test(path)) { res.writeHead(404); return res.end(); }
+  if (path.startsWith("..") || /^(node_modules|test|scripts|supabase|.feedback)\b/.test(path)) { res.writeHead(404); return res.end(); }
   try {
     if (isTest && path === "config.js") {
       res.writeHead(200, { "Content-Type": TYPES[".js"], "Cache-Control": "no-store" });

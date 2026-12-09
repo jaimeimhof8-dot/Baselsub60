@@ -19,7 +19,7 @@ export function sessionKind(plan, act) {
   if (p.k === "bike" || (!p.k && act && act.group === "ride") || (act && act.group === "ride" && p.k !== "station")) return "bike";
   if (p.k === "sim" && simSteps(p.i)) return "station"; // Simulation mit «Run N → Station»: Auswertung wie Stationstag
   if (p.k === "station") return /compromised\s*running\s*\d/i.test(text) && !/stationen unter zeitdruck/i.test(text) ? "compromise" : "station";
-  if (p.k === "lauf") return /\d+\s*[×x]\s*\d+(?:[,.]\d+)?\s*(?:km|m|′|')/.test(text) ? "interval" : "easy"; // Wiederholungen im Plan = Intervall-Lauf, auch ohne Zieltempo
+  if (p.k === "lauf") return /\d+\s*[×x]\s*\d+(?:[,.]\d+)?\s*(?:km|m\b|′|')/.test(text) ? "interval" : "easy"; // Wiederholungen im Plan = Intervall-Lauf, auch ohne Zieltempo
   if (!p.k && act && act.group === "run") return "easy";
   return "other";
 }

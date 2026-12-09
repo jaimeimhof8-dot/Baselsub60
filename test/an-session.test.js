@@ -12,6 +12,9 @@ test("sessionKind: Plan und Aktivität bestimmen die Art", () => {
   assert.equal(sessionKind({ k: "station", t: "Stationen unter Zeitdruck + Compromised Running", i: ["AMRAP"] }, null), "station");
   assert.equal(sessionKind({ k: "station", t: "Hyrox Stationen", i: ["8 Stationen"] }, null), "station");
   assert.equal(sessionKind({ k: "lauf", t: "Tempo", i: ["4×1,5 km @ 4:00/km"] }, null), "interval");
+  // Meter-Intervalle (früher stand im Muster statt \b ein Steuerzeichen, dann galt «10×400 m» als lockerer Lauf)
+  assert.equal(sessionKind({ k: "lauf", t: "VO2max Intervall", i: ["Einlaufen 1 km @ 5:30/km (5:30)", "Steigerungen 4×100 m @ 3:40/km (0:22)", "10×400 m @ 3:42/km (1:29), Trabpause 9×200 m @ 7:00/km (1:24)"] }, { group: "run" }), "interval");
+  assert.equal(sessionKind({ k: "lauf", t: "Locker", i: ["8 km @ 5:30/km, 4×10 min Zone 2"] }, null), "easy", "«4×10 min» ist keine Strecke");
   assert.equal(sessionKind({ k: "lauf", t: "Dauerlauf", i: ["7 km locker"] }, null), "easy");
   assert.equal(sessionKind({ k: "kraft", t: "Kraft 1", i: [] }, null), "strength");
   assert.equal(sessionKind(null, { group: "ride" }), "bike");

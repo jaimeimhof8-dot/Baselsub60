@@ -34,8 +34,10 @@ export function readiness(c) {
   if (!c) return null;
   const vals = CHECKIN_FIELDS.map(([k]) => c[k]);
   if (vals.some((v) => !(v in PTS))) return null;
+  // Optional (Rücken-Programm, src/rehab.js): "back" zählt nur, wenn ausgefüllt; Rot wie Schmerzen
+  if (c.back in PTS) vals.push(c.back);
   const pts = vals.reduce((s, v) => s + PTS[v], 0), reds = vals.filter((v) => v === "r").length;
-  if (c.pain === "r" || reds >= 2 || pts >= 6) return "red";
+  if (c.pain === "r" || c.back === "r" || reds >= 2 || pts >= 6) return "red";
   if (reds >= 1 || pts >= 3) return "yellow";
   return "green";
 }

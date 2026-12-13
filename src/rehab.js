@@ -127,7 +127,7 @@ export const AMPEL = {
   y: { title: "Gelb", sign: "Steif am Morgen, oder der Pump kam in der letzten Einheit vor der Hälfte",
     todo: "Rücken-Last streichen: Farmers Hold weglassen, Rudern brustgestützt, RDL −1 Satz, Stationen mit Hohlkreuz-Gefahr nur halbe Distanz." },
   r: { title: "Rot", sign: "Schmerz statt Pump, Ausstrahlen ins Bein, Taubheit, nächtlicher Schmerz",
-    todo: "Keine Last-Einheit, nur Rad Zone 2 und Routine A. Hält es länger als 2 Tage an: Physio." },
+    todo: "Keine Last-Einheit, nur Rad Zone 2 und was von Routine A schmerzfrei geht. Hält es länger als 2 Tage an: Physio. Sofort zum Arzt bei Taubheit im Gesäss- oder Intimbereich, Problemen mit Blase oder Darm, zunehmender Schwäche im Bein oder Fieber." },
 };
 
 /* ---------- Geführter Übungsmodus ----------

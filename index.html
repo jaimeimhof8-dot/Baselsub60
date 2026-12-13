@@ -15129,6 +15129,95 @@
         gap: 12px;
         margin: 18px 0 8px;
       }
+      .rh-off {
+        align-self: center;
+        min-height: 44px;
+        padding: 0 16px;
+        font-size: 14px;
+        color: var(--muted);
+        background: none;
+        border: 0;
+      }
+      .rh-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 32px;
+        padding: 0 12px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.06);
+        border: 0;
+      }
+      button.rh-chip {
+        color: var(--muted);
+      }
+      .rh-amptodo {
+        margin: 8px 0 0;
+        font-size: 14px;
+        line-height: 1.4;
+      }
+      .rh-week .rh-more,
+      .rh-phc .rh-more {
+        margin-top: 6px;
+      }
+      ul.rh-todo {
+        margin: 8px 0 0;
+        padding-left: 18px;
+        background: none;
+      }
+      @media (max-width: 899px) {
+        .s6-back {
+          display: none !important;
+        }
+      }
+      /* Tagesliste wie eine Aufgabenliste: Abhak-Kreis links, Tipp auf die Zeile startet geführt */
+      .rh-row {
+        align-items: center;
+        gap: 0;
+        border-radius: 16px;
+        background: var(--well);
+      }
+      .rh-row.nx {
+        box-shadow: inset 0 0 0 1.5px var(--accent);
+      }
+      .rh-row.nx .rh-row-main {
+        box-shadow: none;
+      }
+      .rh-row-main {
+        background: none;
+        padding-left: 4px;
+      }
+      .rh-tick {
+        width: 44px;
+        height: 44px;
+        margin: 0 4px 0 8px;
+        border-radius: 50%;
+        background: none;
+        box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.2);
+      }
+      .rh-tick svg {
+        opacity: 0;
+      }
+      .rh-tick.on {
+        background: var(--ok);
+        color: #0b0b0c;
+        box-shadow: none;
+      }
+      .rh-tick.on svg {
+        opacity: 1;
+      }
+      .rh-row.d .rh-row-tx b {
+        color: var(--muted);
+      }
+      .rh-phc ul.rh-todo {
+        padding: 0 0 0 18px;
+        border-radius: 0;
+        font-size: 15px;
+        line-height: 1.45;
+      }
       .rh-disc {
         font-size: 12px;
         line-height: 1.45;
@@ -18102,20 +18191,20 @@
           amp = rehab.ampelOf((S.checkin[keyI(i)] || {}).back),
           canGo = nx && i <= TODAY;
         const sub = nx
-          ? `Als Nächstes: ${esc(rhShort(nx))} · ${rehab.ROUTINES[nx].min} Min.`
+          ? `Als Nächstes: ${esc(rhShort(nx))}`
           : "Für heute erledigt";
         const warn =
           amp === "y" || amp === "r"
             ? `<p class="rh-tile-amp rh-${amp}"><i class="rh-dot rh-${amp}" aria-hidden="true"></i>Rücken ${rehab.AMPEL[amp].title}: ${esc(rehab.AMPEL[amp].todo)}</p>`
             : "";
-        return `<section class="s6-card rh-tile${nx ? "" : " done"}" aria-label="Rücken-Programm"><div class="rh-tile-row"><button type="button" class="rh-tile-main" data-act="rehab-open">${rhRing(pr.done, pr.n, 48)}<span class="rh-tile-tx"><span class="s6-kick">Rücken · Phase ${ph.n}</span><b>Core heute · ${rehab.minutesFor(ids)} Min.</b><span class="s6-sub">${sub}</span></span><span class="rh-chev">${RH_I.chev}</span></button>${canGo ? `<button type="button" class="rh-play" data-act="rx-start" data-r="${nx}" data-i="${i}" aria-label="${esc(rhShort(nx))} geführt starten">${RH_I.play}</button>` : ""}</div>${warn}</section>`;
+        return `<section class="s6-card rh-tile${nx ? "" : " done"}" aria-label="Rücken-Programm"><div class="rh-tile-row"><button type="button" class="rh-tile-main" data-act="rehab-open">${rhRing(pr.done, pr.n, 48)}<span class="rh-tile-tx"><b>Rücken · ${rehab.minutesFor(ids)} Min.</b><span class="s6-sub">${sub}</span></span><span class="rh-chev">${RH_I.chev}</span></button>${canGo ? `<button type="button" class="rh-play" data-act="rx-start" data-r="${nx}" data-i="${i}" aria-label="${esc(rhShort(nx))} geführt starten">${RH_I.play}</button>` : ""}</div>${warn}</section>`;
       }
       /* Eigene Seite «Rücken»: heute, Ampel, Woche, Phasen, Übungen, Hilfe bei Pump */
       function s6Rehab() {
         const t = rhDay(),
           ph = rehab.phaseOf(t);
-        const head = `${S6_BACK}<header class="s6-hd rh-hd"><div><span class="s6-kick">${ph ? `Phase ${ph.n} von ${rehab.PHASES.length} · ${ph.range}` : "Unterer Rücken"}</span><h1 class="s6-h1">Rücken</h1></div>${S6_MENU}</header>`;
-        const disc = `<p class="rh-disc">Nicht von Trainer oder Physio geprüft. Schmerz statt Pump, Ausstrahlen ins Bein oder Taubheit: zum Arzt oder Physio.</p>`;
+        const head = `<header class="s6-hd rh-hd"><div><span class="s6-kick">${ph ? `Phase ${ph.n} · ${esc(ph.title)}` : "Unterer Rücken"}</span><h1 class="s6-h1">Rücken</h1></div>${S6_MENU}</header>`;
+        const disc = `<p class="rh-disc">Ersetzt keine Physio. Schmerz, Ausstrahlen ins Bein oder Taubheit: abklären lassen.</p>`;
         if (!rehabOn())
           return `<div class="s6 s6-page s6-rh">${head}<section class="s6-card rh-intro"><span class="s6-kick">Programm bis Basel</span><h2>Schluss mit dem Pump im unteren Rücken</h2><p class="s6-sub">Core-Routinen, Mobility und eine Rücken-Ampel. Läuft neben deinem Plan und ändert keine Einheit.</p><ul class="rh-feat"><li><i>${RH_I.play}</i><span><b>Geführt üben</b>Übung für Übung, mit Timer und Hinweisen</span></li><li><i class="rh-dot rh-y"></i><span><b>Rücken-Ampel</b>Eine Frage im Check-in sagt, was heute geht</span></li><li><i>4</i><span><b>Vier Phasen</b>Messen, Basis, spezifisch, Taper bis zum Rennen</span></li></ul><button type="button" class="s6-btn gold" data-act="rehab-on">Programm starten</button></section>${disc}</div>`;
         const k = keyI(t),
@@ -18131,15 +18220,16 @@
             .map((id) => {
               const r = rehab.ROUTINES[id],
                 on = !!dm[id];
-              return `<li class="rh-row${on ? " d" : ""}${id === nx ? " nx" : ""}"><button type="button" class="rh-row-main" data-act="rx-start" data-r="${id}" data-i="${t}"><span class="rh-ic">${on ? RH_I.check : RH_I.play}</span><span class="rh-row-tx"><b>${esc(rhShort(id))}</b><span>${esc(rhSub(id))} · ${r.min} Min. · ${r.items.length} Übungen</span></span></button><button type="button" class="rh-tick${on ? " on" : ""}" data-act="rehab-done" data-r="${id}" data-k="${k}" aria-pressed="${on}" aria-label="${esc(rhShort(id))} ${on ? "wieder als offen markieren" : "ohne Anleitung abhaken"}">${RH_I.check}</button></li>`;
+              return `<li class="rh-row${on ? " d" : ""}${id === nx ? " nx" : ""}"><button type="button" class="rh-tick${on ? " on" : ""}" data-act="rehab-done" data-r="${id}" data-k="${k}" aria-pressed="${on}" aria-label="${esc(rhShort(id))} ${on ? "wieder als offen markieren" : "abhaken"}">${RH_I.check}</button><button type="button" class="rh-row-main" data-act="rx-start" data-r="${id}" data-i="${t}"><span class="rh-row-tx"><b>${esc(rhShort(id))}</b><span>${r.min} Min.</span></span><span class="rh-chev">${RH_I.chev}</span></button></li>`;
             })
             .join("");
-          today = `<section class="s6-card rh-hero"><div class="rh-hero-hd">${rhRing(pr.done, pr.n, 60)}<div><span class="s6-kick">Heute · ${rehab.minutesFor(ids)} Min.</span><h2>${nx ? (pr.done ? "Weiter geht's" : "Deine Core-Routine") : "Für heute erledigt"}</h2>${ph ? `<p class="s6-sub">${esc(ph.goal)}</p>` : ""}</div></div><ol class="rh-rows">${rows}</ol>${nx ? `<button type="button" class="s6-btn gold rh-go" data-act="rx-start" data-r="${nx}" data-i="${t}">${RH_I.play}<span>${esc(rhShort(nx))} starten</span></button>` : ""}</section>`;
+          today = `<section class="s6-card rh-hero"><div class="rh-hero-hd">${rhRing(pr.done, pr.n, 60)}<div><span class="s6-kick">Heute · ${rehab.minutesFor(ids)} Min.</span><h2>${nx ? (pr.done ? "Weiter geht's" : "Core heute") : "Für heute erledigt"}</h2></div></div><ol class="rh-rows">${rows}</ol>${nx ? `<button type="button" class="s6-btn gold rh-go" data-act="rx-start" data-r="${nx}" data-i="${t}">${RH_I.play}<span>${esc(rhShort(nx))} starten</span></button>` : ""}</section>`;
         }
-        // Ampel aus dem heutigen Check-in
+        // Woche Mo–So mit der Rücken-Ampel von heute
         const amp = rehab.ampelOf((S.checkin[k] || {}).back);
-        const ampCard = `<section class="s6-card rh-ampc${amp ? " rh-" + amp : ""}"><span class="s6-kick">Rücken-Ampel heute</span>${amp ? `<div class="rh-ampv"><i class="rh-dot rh-${amp}" aria-hidden="true"></i><b>${rehab.AMPEL[amp].title}</b></div><p>${esc(rehab.AMPEL[amp].todo)}</p>` : `<div class="rh-ampv"><i class="rh-dot" aria-hidden="true"></i><b>Noch offen</b></div><p class="s6-sub">Im Check-in auf «Heute» bewertest du deinen unteren Rücken. Daraus kommt die Ampel.</p><button type="button" class="s6-btn rh-ci" data-act="rh-checkin">Zum Check-in</button>`}<details class="rh-more"><summary>Was bedeuten die Farben?</summary>${["g", "y", "r"].map((v) => `<div class="rh-arow"><i class="rh-dot rh-${v}" aria-hidden="true"></i><div><b>${rehab.AMPEL[v].title}</b> <span class="s6-sub">${esc(rehab.AMPEL[v].sign)}</span><p>${esc(rehab.AMPEL[v].todo)}</p></div></div>`).join("")}</details></section>`;
-        // Woche Mo–So
+        const chip = amp
+          ? `<span class="rh-chip rh-${amp}"><i class="rh-dot rh-${amp}" aria-hidden="true"></i>Ampel ${rehab.AMPEL[amp].title}</span>`
+          : `<button type="button" class="rh-chip" data-act="rh-checkin"><i class="rh-dot" aria-hidden="true"></i>Ampel: Check-in</button>`;
         const w0 = Math.floor(t / 7) * 7,
           wc = rehab.weekCount(t, (x) => S.rehabDone[keyI(x)]);
         const days = [0, 1, 2, 3, 4, 5, 6]
@@ -18152,20 +18242,19 @@
             return `<li class="rh-d s-${st}${x === t ? " now" : ""}"><span>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][o]}</span><i aria-label="${{ free: "frei", ok: "erledigt", miss: "verpasst", part: "angefangen", open: "offen" }[st]}">${st === "ok" ? RH_I.check : st === "free" ? "–" : core.length}</i></li>`;
           })
           .join("");
-        const week = wc.plan
-          ? `<section class="s6-card rh-week"><div class="rh-sec"><span class="s6-kick">Diese Woche</span><span class="rh-cnt">${wc.done} von ${wc.plan} Core-Routinen</span></div><ol class="rh-days">${days}</ol></section>`
-          : "";
+        const legend = `<details class="rh-more"><summary>Was heisst die Ampel?</summary>${["g", "y", "r"].map((v) => `<div class="rh-arow"><i class="rh-dot rh-${v}" aria-hidden="true"></i><div><b>${rehab.AMPEL[v].title}</b> <span class="s6-sub">${esc(rehab.AMPEL[v].sign)}</span><p>${esc(rehab.AMPEL[v].todo)}</p></div></div>`).join("")}</details>`;
+        const week = `<section class="s6-card rh-week${amp ? " rh-" + amp : ""}"><div class="rh-sec"><span class="s6-kick">Diese Woche${wc.plan ? ` · ${wc.done}/${wc.plan}` : ""}</span>${chip}</div>${amp === "y" || amp === "r" ? `<p class="rh-amptodo">${esc(rehab.AMPEL[amp].todo)}</p>` : ""}${wc.plan ? `<ol class="rh-days">${days}</ol>` : ""}${legend}</section>`;
         // Phasen
-        const phases = `<section class="s6-card rh-phc"><span class="s6-kick">Phasen bis Basel</span><ol class="rh-tl">${rehab.PHASES.map((p) => `<li class="${ph && p.n === ph.n ? "on" : t > p.to ? "past" : ""}"><i>${t > p.to ? RH_I.check : p.n}</i><span><b>${esc(p.title)}</b><em>${p.range}</em></span></li>`).join("")}</ol>${ph ? `<div class="rh-todo"><b>Jetzt wichtig</b><ul>${ph.todo.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}</section>`;
+        const phases = `<section class="s6-card rh-phc"><div class="rh-sec"><span class="s6-kick">Jetzt wichtig</span>${ph ? `<span class="rh-cnt">bis ${ph.range.split("–")[1].trim()}</span>` : ""}</div>${ph ? `<ul class="rh-todo">${ph.todo.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<details class="rh-more"><summary>Alle Phasen bis Basel</summary><ol class="rh-tl">${rehab.PHASES.map((p) => `<li class="${ph && p.n === ph.n ? "on" : t > p.to ? "past" : ""}"><i>${t > p.to ? RH_I.check : p.n}</i><span><b>${esc(p.title)}</b><em>${p.range}</em></span></li>`).join("")}</ol></details></section>`;
         // Übungen (Bibliothek)
         const lib = ["mob", "A", "B", "C"]
           .map((id) => {
             const r = rehab.ROUTINES[id];
-            return `<details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>${esc(rhShort(id))}</b><span>${esc(rhSub(id))} · ${r.min} Min.${r.rounds ? " · " + esc(r.rounds) : ""}</span></span><span class="rh-chev">${RH_I.chev}</span></summary><p class="s6-sub">${esc(r.note)}</p><ol class="rh-ex">${r.items.map(([n, dose, cue]) => `<li><div><b>${esc(n)}</b><span class="rh-dose">${esc(dose)}</span></div><span class="s6-sub">${esc(cue)}</span></li>`).join("")}</ol><button type="button" class="s6-btn rh-lib-go" data-act="rx-start" data-r="${id}" data-i="${t}">${RH_I.play}<span>Geführt starten</span></button></details>`;
+            return `<details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>${esc(rhShort(id))}</b><span>${r.min} Min.${r.rounds ? " · " + esc(r.rounds) : ""}</span></span><span class="rh-chev">${RH_I.chev}</span></summary><p class="s6-sub">${esc(r.note)}</p><ol class="rh-ex">${r.items.map(([n, dose, cue]) => `<li><div><b>${esc(n)}</b><span class="rh-dose">${esc(dose)}</span></div><span class="s6-sub">${esc(cue)}</span></li>`).join("")}</ol><button type="button" class="s6-btn rh-lib-go" data-act="rx-start" data-r="${id}" data-i="${t}">${RH_I.play}<span>Geführt starten</span></button></details>`;
           })
           .join("");
-        const help = `<details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>Pump mitten in der Einheit</b><span>Drei Schritte, sofort anwenden</span></span><span class="rh-chev">${RH_I.chev}</span></summary><ol class="rh-steps">${rehab.PUMP_STEPS.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></details><details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>Cool-down nach harten Einheiten</b><span>8 Min.</span></span><span class="rh-chev">${RH_I.chev}</span></summary><ol class="rh-ex">${rehab.COOLDOWN.map(([n, d]) => `<li><div><b>${esc(n)}</b><span class="rh-dose">${esc(d)}</span></div></li>`).join("")}</ol></details>`;
-        return `<div class="s6 s6-page s6-rh">${head}${today}${ampCard}${week}${phases}<h2 class="rh-h2">Übungen</h2>${lib}<h2 class="rh-h2">Hilfe</h2>${help}<div class="rh-foot"><button type="button" class="s6-btn" data-act="rehab-off">Programm ausschalten</button>${disc}</div></div>`;
+        const help = `<details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>Pump mitten in der Einheit</b><span>3 Schritte</span></span><span class="rh-chev">${RH_I.chev}</span></summary><ol class="rh-steps">${rehab.PUMP_STEPS.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></details><details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>Cool-down</b><span>nach harten Einheiten · 8 Min.</span></span><span class="rh-chev">${RH_I.chev}</span></summary><ol class="rh-ex">${rehab.COOLDOWN.map(([n, d]) => `<li><div><b>${esc(n)}</b><span class="rh-dose">${esc(d)}</span></div></li>`).join("")}</ol></details>`;
+        return `<div class="s6 s6-page s6-rh">${head}${today}${week}${phases}<h2 class="rh-h2">Übungen</h2>${lib}<h2 class="rh-h2">Hilfe</h2>${help}<div class="rh-foot"><button type="button" class="rh-off" data-act="rehab-off">Programm ausschalten</button>${disc}</div></div>`;
       }
 
       /* ---- Geführter Übungsmodus #rx: Vollbild, Übung für Übung, Timer für Haltezeiten, Pausen laufen von selbst ---- */
@@ -18263,7 +18352,7 @@
                 ? "Weiter"
                 : "Start"
             : "Erledigt";
-        el.innerHTML = `<div class="rx-top"><button type="button" class="rx-x" data-rx="close" aria-label="Übung beenden">${RH_I.x}</button><div class="rx-ttl"><small>${esc(rhShort(rx.id))}</small><b>${esc(rhSub(rx.id))}</b></div><span class="rx-cnt">${Math.min(wp.done + 1, wp.n)}/${wp.n}</span></div><div class="rx-segs" aria-hidden="true">${segs}</div><div class="rx-body"><span class="s6-kick rx-kick">${kick}</span><h2 class="rx-name">${esc(rest ? (st.sw ? "Position wechseln" : "Kurz durchatmen") : st.name)}</h2>${rest ? "" : `<div class="rx-dose">${esc(st.dose)}${side}</div>`}${mid}${info}</div><div class="rx-ctl"><button type="button" class="rx-nav" data-rx="prev" aria-label="Vorherige Übung"${rx.pos === 0 ? " disabled" : ""}>${RH_I.back}</button><button type="button" class="s6-btn gold rx-main${rx.run ? " run" : ""}" data-rx="main">${main}</button><button type="button" class="rx-nav" data-rx="next" aria-label="Übung überspringen">${RH_I.skip}</button></div>`;
+        el.innerHTML = `<div class="rx-top"><button type="button" class="rx-x" data-rx="close" aria-label="Übung beenden">${RH_I.x}</button><div class="rx-ttl"><b>${esc(rhShort(rx.id))}</b></div><span class="rx-cnt" aria-label="Schritt ${Math.min(wp.done + 1, wp.n)} von ${wp.n}"></span></div><div class="rx-segs" aria-hidden="true">${segs}</div><div class="rx-body"><span class="s6-kick rx-kick">${kick}</span><h2 class="rx-name">${esc(rest ? (st.sw ? "Position wechseln" : "Kurz durchatmen") : st.name)}</h2>${rest ? "" : `<div class="rx-dose">${esc(st.dose)}${side}</div>`}${mid}${info}</div><div class="rx-ctl"><button type="button" class="rx-nav" data-rx="prev" aria-label="Vorherige Übung"${rx.pos === 0 ? " disabled" : ""}>${RH_I.back}</button><button type="button" class="s6-btn gold rx-main${rx.run ? " run" : ""}" data-rx="main">${main}</button><button type="button" class="rx-nav" data-rx="next" aria-label="Übung überspringen">${RH_I.skip}</button></div>`;
       }
       function rxTick() {
         if (!rx || !rx.run) return;

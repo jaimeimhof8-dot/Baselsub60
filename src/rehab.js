@@ -61,7 +61,7 @@ export const COOLDOWN = [
 
 /** Wenn der Pump mitten in der Einheit kommt */
 export const PUMP_STEPS = [
-  "Station kurz unterbrechen: 30–45 s Dead Hang an der Stange oder Kind-Position (Knie zur Brust).",
+  "Reset im Stehen, 10–15 s: kurz langsamer werden, Becken nach hinten kippen, Gesäss fest, einmal tief einatmen. Geht im Laufen und an jeder Station.",
   "Mit Bracing-Atmung weiter: vorher einatmen, Bauch und Gesäss fest, über die Lippen ausatmen, Restluft behalten.",
   "Kommt der Pump in derselben Einheit ein zweites Mal: Station auf halbe Distanz kürzen und notieren (Station, Minute, Stärke 0–10).",
 ];

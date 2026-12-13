@@ -169,3 +169,11 @@ test("Warm-up vor dem Training: bewegen statt dehnen, ohne Timer", () => {
   assert.equal(s.length, w.items.length);
   assert.deepEqual(routinesFor(68), ["mob"]); // auch am Sim-Tag
 });
+
+import { PUMP_STEPS } from "../src/rehab.js";
+
+test("Pump-Hilfe: Reset im Stehen statt Dead Hang", () => {
+  assert.equal(PUMP_STEPS.length, 3);
+  assert.ok(PUMP_STEPS[0].startsWith("Reset im Stehen"));
+  assert.ok(!PUMP_STEPS.some((x) => /Dead Hang|Kind-Position/.test(x)));
+});

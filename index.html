@@ -15769,7 +15769,7 @@
       </nav>
       <div id="acct"></div>
       <!-- App-Version (gleich wie der Cache-Name in sw.js): zeigt, ob das Gerät die neueste Version ausführt -->
-      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 164</p>
+      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 165</p>
     </div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -15900,7 +15900,7 @@
       import { lockReason, canDrop, shelfStart } from "./src/shelf.js";
       import { fmtLine, lineSlots } from "./src/workout-fmt.js";
       import { normTime } from "./src/timeinput.js";
-      import { repSummary, blockSummary, watchCheck, alignFuzzy, segmentRuns } from "./src/laps.js";
+      import { repSummary, blockSummary, watchCheck, alignFuzzy, segmentRuns, lapsDone, lapSets } from "./src/laps.js";
       import { intervalOf, raiseProposal, shiftDays, judgeSession } from "./src/tempo.js";
       import { alignLaps } from "./src/align.js";
       import { simSteps } from "./src/simsteps.js";
@@ -16751,7 +16751,7 @@
         if (!st) return null; // Plan nicht sicher lesbar: bisheriges Verhalten
         // Plan lesbar, aber keine (brauchbare) Zuordnung: none = true. Dann wird NICHTS vorausgewählt oder automatisch abgehakt.
         // Keine Runden (noch nicht geholt, Abruf fehlgeschlagen, Import ohne Runden): nichts abhaken, bei neuem Abruf wird neu bewertet
-        if (!a.laps || !a.laps.length) return { none: true, nolaps: true, wait: a.src === "garmin" && a.lapsV !== 3, lines: [] };
+        if (!a.laps || !a.laps.length) return { none: true, nolaps: true, wait: a.src === "garmin" && !lapsDone(a), lines: [] };
         const r = alignLauf(a.laps, st);
         return r || { none: true, lines: [] };
       }
@@ -18776,7 +18776,7 @@
         try {
           // Fehlen bei älteren Garmin-Einheiten noch die Runden (Laps), ab Planstart neu holen (der Server lädt je Abruf 15)
           const noLaps = Object.values(S.strava.acts).some(
-            (a) => a.src === "garmin" && a.lapsV !== 3,
+            (a) => a.src === "garmin" && !lapsDone(a),
           );
           // Zeitreihe (Diagramme im Tab «Vergleich») fehlt bei Einheiten, die vor dem Update geladen wurden: bei den 30 neuesten nachholen
           const seriesIds = () => Object.values(S.strava.acts).filter((a) => a.src === "garmin").sort((x, y) => String(y.start || y.date).localeCompare(String(x.start || x.date))).slice(0, 30).filter((a) => !a.series && !a.seriesTried).map((a) => a.id);
@@ -18791,7 +18791,7 @@
               ),
             );
           const have = Object.values(S.strava.acts)
-            .filter((a) => a.src === "garmin" && a.lapsV === 3)
+            .filter(lapsDone)
             .map((a) => a.id);
           /* Nur Einheiten melden, die fertig sind: Reihe (oder «Garmin hat nichts») UND Garmin-Zonen; die 6 neuesten zusätzlich in voller Auflösung (1 s) */
           const haveSeries = () => {
@@ -18805,7 +18805,7 @@
           const sd = { ok: (r.series || {}).ok || 0, empty: (r.series || {}).empty || 0, err: (r.series || {}).err || 0, last: (r.series || {}).last || "" };
           for (let k = 0, left = (r.series || {}).left || 0; k < 2 && left > 0; k++) {
             try {
-              const r2 = await gmInvoke({ action: "sync", from, to, have: Object.values(S.strava.acts).filter((a) => a.src === "garmin" && a.lapsV === 3).map((a) => a.id), haveSeries: haveSeries() });
+              const r2 = await gmInvoke({ action: "sync", from, to, have: Object.values(S.strava.acts).filter(lapsDone).map((a) => a.id), haveSeries: haveSeries() });
               n += mergeActs(r2.acts || []);
               const q = r2.series || {};
               sd.ok += q.ok || 0; sd.empty += q.empty || 0; sd.err += q.err || 0; sd.last = q.last || sd.last;
@@ -25238,27 +25238,29 @@
       }
       /* Lap-Runden der Uhr (Garmin/Strava) den Plan-Schritten zuordnen: Treffer {times, hr, mode, act} oder null */
       function watchSplitsFor(i, steps) {
-        const acts = actsOf(i).filter((a) => a.laps && a.laps.length);
+        // Kandidaten: jede Aktivität einzeln, dann mehrere Aufzeichnungen desselben Tages aneinandergehängt (src/laps.js lapSets)
+        const sets = lapSets(actsOf(i)), hit = (r, c) => ({ ...r, act: { ...c.act, id: c.id }, parts: c.parts });
         // Stationen-Test: Runden wechseln Station/Pause ab, eindeutig nur bei passender Rundenzahl
         if (steps.test) {
-          for (const a of acts) {
-            const r = testLapTimes(a.laps, steps);
-            if (r) return { ...r, act: a };
+          for (const c of sets) {
+            const r = testLapTimes(c.laps, steps);
+            if (r) return hit(r, c);
           }
           return null; // am Testtag nicht raten: dann Zeiten von Hand
         }
-        for (const a of acts) {
-          const r = alignSplits(a.laps, steps);
-          if (r.times) return { ...r, act: a };
+        for (const c of sets) {
+          const r = alignSplits(c.laps, steps);
+          if (r.times) return hit(r, c);
         }
         // Rückfall bei fehlenden/doppelten Runden oder Absturz, erst nachdem keine Aktivität exakt passt:
-        // nur eindeutig zugeordnete Arbeitsschritte übernehmen, der Rest (auch Puls) bleibt leer
-        for (const a of acts) {
-          const dp = alignLaps(a.laps, steps);
-          if (dp && dp.sure.some((x, k) => x && steps[k].kind !== "rest"))
-            return { times: dp.times.map((t, k) => (dp.sure[k] ? t : null)), hr: dp.hr.map((h, k) => (dp.sure[k] ? h : null)), mode: "dp", count: dp.count, act: a };
+        // nur eindeutig zugeordnete Arbeitsschritte übernehmen, der Rest (auch Puls) bleibt leer. Gewinnt der Kandidat mit den meisten sicheren Arbeitsschritten.
+        let best = null, bestN = 0;
+        for (const c of sets) {
+          const dp = alignLaps(c.laps, steps);
+          const n = dp ? dp.sure.filter((x, k) => x && steps[k].kind !== "rest").length : 0;
+          if (n > bestN) { bestN = n; best = hit({ times: dp.times.map((t, k) => (dp.sure[k] ? t : null)), hr: dp.hr.map((h, k) => (dp.sure[k] ? h : null)), mode: "dp", count: dp.count }, c); }
         }
-        return null;
+        return best;
       }
       /* Stationstag: Uhr-Zeiten übernehmen. Garmin hat Vorrang vor älteren Eingaben (z. B. Stoppuhr-Reste) – aber nur einmal je
          Aktivität (S.wsplit), damit spätere Korrekturen von Hand erhalten bleiben. Gibt true zurück, wenn übernommen wurde. */

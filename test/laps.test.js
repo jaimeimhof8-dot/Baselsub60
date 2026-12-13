@@ -72,7 +72,8 @@ test("watchCheck: Runden, Splits und Intervalle sichtbar prüfen", () => {
   assert.equal(bad.splits.state, "bad");
   assert.equal(bad.splits.count, 5);
   assert.equal(watchCheck({ src: "garmin", laps: [] }).laps.state, "wait", "Runden noch nicht geholt");
-  assert.equal(watchCheck({ src: "garmin", lapsV: 3, laps: [] }).laps.state, "none");
+  assert.equal(watchCheck({ src: "garmin", lapsV: 4, laps: [] }).laps.state, "none");
+  assert.equal(watchCheck({ src: "garmin", lapsV: 3, laps: [] }).laps.state, "wait", "Personal API ohne Runden: nochmals abfragen");
   assert.equal(watchCheck({ src: "strava", laps: [] }, { steps: S3 }).splits.state, "none");
   assert.equal(watchCheck({ src: "garmin", lapsV: 3, laps: L(40) }, { intervalText: "4×1 km @ S" }).intervals.state, "none");
 });

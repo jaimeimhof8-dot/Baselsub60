@@ -1,7 +1,7 @@
 // Dashboard zur Einheit: die wichtigsten Fakten als Kacheln, Rundenbalken und Coach-Kennzahlen.
 // Reine Funktionen ohne DOM; die Anzeige steht in index.html (s7DashHtml). Der Fliesstext der Analyse bleibt darunter.
 import { paceOf, intervals, parseReps } from "./dashboard.js";
-import { alignSplits, alignFuzzy, runBlocks } from "./laps.js";
+import { alignSplits, alignFuzzy, runBlocks, lapsDone } from "./laps.js";
 import { alignLaps } from "./align.js";
 import { testLapTimes } from "./testsync.js";
 import { mmss } from "./util.js";
@@ -113,7 +113,7 @@ export function sourceInfo(act, { garmin = {}, strava = {}, dayLabel = "" } = {}
   }
   const name = act.src === "garmin" ? "Garmin" : "Strava";
   const laps = (act.laps || []).filter((l) => l && l.t > 0);
-  const waiting = act.src === "garmin" && act.lapsV !== 3 && !laps.length;
+  const waiting = act.src === "garmin" && !lapsDone(act) && !laps.length;
   lines.push({ st: "ok", txt: act.got ? `Übernommen am ${dmy(act.got)}` : `Von ${name} geladen` });
   if (laps.length) lines.push({ st: "ok", txt: `${laps.length} ${laps.length === 1 ? "Runde" : "Runden"}` });
   else lines.push({ st: waiting ? "none" : "bad", txt: waiting ? "Runden werden beim nächsten Abruf geholt" : "Keine Runden aufgezeichnet" });

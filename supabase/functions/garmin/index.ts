@@ -224,6 +224,20 @@ async function store(db: Admin, uid: string, tok: Tok, lastError: string | null 
 const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 
+/** Runden einer Aktivität: /splits, sonst die Abschnitte des Workouts (/typedsplits). -> Antwort im /splits-Format oder null (keine Runden). */
+async function lapsOf(c: { tok: Tok; dirty: boolean }, aid: string, id: string) {
+  const r = await api(c, `/activity-service/activity/${id}/splits`);
+  if (r != null && normalizeLaps(r).length) return r;
+  console.error("garmin splits leer", aid, c.tok.pak ? "key" : "login", r == null ? "404/204" : "Felder: " + keysOf(r));
+  try {
+    const ts = await api(c, `/activity-service/activity/${id}/typedsplits`);
+    const laps = typedLaps(ts);
+    console.error("garmin typedsplits", aid, c.tok.pak ? "key" : "login", ts == null ? "404/204" : laps.length + " Runden, Felder: " + keysOf(ts));
+    if (laps.length) return { lapDTOs: laps };
+  } catch (e2) { if ((e2 as { code?: string }).code === "relogin") throw e2; console.error("garmin typedsplits fehler", aid, (e2 as { code?: string; status?: number }).code, (e2 as { status?: number }).status); }
+  return null;
+}
+
 async function sync(ctx: { tok: Tok; dirty: boolean }, from: string, to: string, have: Set<string> = new Set(), haveSeries: Set<string> = new Set()) {
   if (ctx.tok.exp - Date.now() < 3600000) { ctx.tok = await refresh(ctx.tok); ctx.dirty = true; }
   if (!ctx.tok.name) await profile(ctx);
@@ -250,26 +264,30 @@ async function sync(ctx: { tok: Tok; dirty: boolean }, from: string, to: string,
   const todo = byNew.filter((a) => !have.has(a.id as string) || needS(a)).slice(0, 15);
   const series = { ok: 0, empty: 0, err: 0, left: byNew.filter(needS).length - todo.filter(needS).length, last: "" };
   let rate = false;
+  let sctx: { tok: Tok; dirty: boolean } | null = null; // alter Login für die Runden, nur bei Bedarf
   for (let i = 0; i < todo.length; i += 5) {
     await Promise.all(todo.slice(i, i + 5).map(async (a) => {
       const id = String(a.id).slice(1);
       if (!have.has(a.id as string)) {
         try {
-          let r = await api(ctx, `/activity-service/activity/${id}/splits`);
-          // Keine Runden über /splits: Grund ins Protokoll, dann die Abschnitte des Workouts (/typedsplits) als Runden versuchen
-          if (r == null || !normalizeLaps(r).length) {
-            console.error("garmin splits leer", a.id, r == null ? "404/204" : "Felder: " + keysOf(r));
+          let r = await lapsOf(ctx, a.id as string, id);
+          // Personal API liefert seit dem Umstieg (05.12.2026) keine Runden (404 auf /splits und /typedsplits).
+          // Dann dieselben Pfade über den alten Login (tok.send) auf dem bisherigen Host: der kennt die Runden wie vorher.
+          let via = "key";
+          if (r == null && ctx.tok.pak && ctx.tok.send) {
             try {
-              const ts = await api(ctx, `/activity-service/activity/${id}/typedsplits`);
-              const laps = typedLaps(ts);
-              console.error("garmin typedsplits", a.id, ts == null ? "404/204" : laps.length + " Runden, Felder: " + keysOf(ts));
-              if (laps.length) r = { lapDTOs: laps };
-            } catch (e2) { if ((e2 as { code?: string }).code === "relogin") throw e2; console.error("garmin typedsplits fehler", a.id, (e2 as { code?: string; status?: number }).code, (e2 as { status?: number }).status); }
+              sctx = sctx || { tok: ctx.tok.send as Tok, dirty: false };
+              r = await lapsOf(sctx, a.id as string, id);
+              via = "login";
+              if (sctx.dirty) { ctx.tok = putSend(ctx.tok, sctx.tok) as Tok; ctx.dirty = true; sctx.dirty = false; }
+            } catch (e3) { console.error("garmin runden login fehler", a.id, (e3 as { code?: string }).code, (e3 as { status?: number }).status); }
           }
+          if (r != null) console.error("garmin runden", a.id, "über " + via, normalizeLaps(r).length);
           // Leere Antwort (404/204) kurz nach dem Hochladen heisst oft «noch nicht bereit»: dann nicht als «geholt» markieren,
           // damit der nächste Abruf es nochmals versucht. Nach 2 Tagen gilt leer als «Uhr hat keine Runden».
+          // lapsV 4 = mit Schlüssel und altem Login versucht (die App fragt Einheiten mit lapsV 3 ohne Runden noch einmal nach).
           const young = Date.now() - Date.parse(String(a.start || a.date)) < 2 * DAY;
-          if (r != null || !young) { a.laps = normalizeLaps(r); a.lapsV = 3; }
+          if (r != null || !young) { a.laps = normalizeLaps(r); a.lapsV = 4; }
         }
         catch (e) { if ((e as { code?: string }).code === "relogin") throw e; console.error("garmin splits fehler", a.id, (e as { code?: string }).code, (e as { status?: number }).status); }
       }

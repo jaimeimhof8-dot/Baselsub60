@@ -209,7 +209,7 @@ test("sourceInfo: übernommen, teilweise, nicht verbunden, nichts gefunden", () 
   const noHr = sourceInfo({ src: "garmin", lapsV: 3, laps: [mk(1000, 300, null)] }, { garmin: { on: true } });
   assert.equal(noHr.state, "partial");
   assert.ok(noHr.lines.some((l) => l.st === "bad" && /Kein Puls/.test(l.txt)));
-  const noLaps = sourceInfo({ src: "garmin", lapsV: 3, hr: 140 }, { garmin: { on: true } });
+  const noLaps = sourceInfo({ src: "garmin", lapsV: 4, hr: 140 }, { garmin: { on: true } });
   assert.equal(noLaps.state, "partial");
   assert.ok(noLaps.lines.some((l) => /Keine Runden/.test(l.txt)));
   const wait = sourceInfo({ src: "garmin", hr: 140 }, { garmin: { on: true } });

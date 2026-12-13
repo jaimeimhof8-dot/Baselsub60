@@ -5,6 +5,31 @@ import { parseReps, paceOf, repSummary as looseSummary } from "./dashboard.js";
 import { mmss } from "./util.js";
 import { alignLaps, layoutOk } from "./align.js";
 
+/**
+ * Hat der Server die Runden dieser Garmin-Einheit endgültig abgefragt? lapsV 4 = mit Schlüssel und altem Login versucht.
+ * lapsV 3 (vor dem 13.12.2026: nur Personal API) zählt nur, wenn echte Uhr-Runden da sind: leer oder nur aus der Tempo-Kurve
+ * geschätzt (lapsFrom "series") wird noch einmal abgefragt, weil die Personal API seit dem 05.12. gar keine Runden liefert.
+ */
+/**
+ * Runden-Kandidaten eines Tages für die Übernahme: erst jede Aktivität einzeln, dann zusammenhängende Folgen von Aktivitäten
+ * (nach Startzeit, längste zuerst), deren Runden aneinandergehängt werden. Für Tage, an denen eine Einheit in mehrere
+ * Aufzeichnungen zerfällt (z. B. Einlaufen separat, Hauptteil auf Zeit, Uhr zwischendurch gestoppt).
+ * -> [{id, laps, parts: [Aktivität], act}] (act = erste Aktivität, id bei Folgen «a+b»). Nur Aktivitäten mit Runden.
+ */
+export function lapSets(acts) {
+  const L = (acts || []).filter((a) => a && Array.isArray(a.laps) && a.laps.some((l) => l && l.t > 0))
+    .slice().sort((x, y) => String(x.start || x.date || "").localeCompare(String(y.start || y.date || "")));
+  const out = L.map((a) => ({ id: a.id, laps: a.laps, parts: [a], act: a }));
+  for (let len = L.length; len >= 2; len--)
+    for (let i = 0; i + len <= L.length; i++) {
+      const parts = L.slice(i, i + len);
+      out.push({ id: parts.map((a) => a.id).join("+"), laps: parts.flatMap((a) => a.laps.filter((l) => l && l.t > 0)), parts, act: parts[0] });
+    }
+  return out;
+}
+
+export const lapsDone = (a) => !!a && a.src === "garmin" && (a.lapsV === 4 || (a.lapsV === 3 && Array.isArray(a.laps) && a.laps.length > 0 && a.lapsFrom !== "series"));
+
 /** Wiederholungen aus den Runden, passend zur Plan-Vorgabe ("4×1 km", "2×2 km").
  * Zusammenhängende schnelle Runden werden auf die Plan-Distanz zusammengefasst, langsame (Trabpause, Ein-/Auslaufen) zählen nicht.
  * -> [{d, t, hr}] in zeitlicher Reihenfolge oder null, wenn die Runden nicht zur Vorgabe passen. */
@@ -218,13 +243,13 @@ export function alignFuzzy(laps, steps) {
 
 /**
  * Prüfbericht für eine Einheit von der Uhr: Was kam wirklich an? Reine Funktion, Grundlage der Anzeige „Garmin-Übernahme“.
- *  laps:      {n, state: "ok" | "wait" | "none"} – Runden da / werden beim nächsten Sync geholt (Garmin ohne lapsV 3) / keine
+ *  laps:      {n, state: "ok" | "wait" | "none"} – Runden da / werden beim nächsten Sync geholt (Garmin, lapsDone falsch) / keine
  *  splits:    nur mit steps (Stationstag): {state: "ok" | "bad" | "none", got, total, mode, count}
  *  intervals: nur mit Intervall-Text im Plan: {state: "ok" | "none", text}
  */
 export function watchCheck(act, { steps = null, intervalText = "" } = {}) {
   const laps = (act && act.laps) || [];
-  const wait = !!act && act.src === "garmin" && act.lapsV !== 3;
+  const wait = !!act && act.src === "garmin" && !lapsDone(act);
   const out = { laps: { n: laps.length, state: laps.length ? "ok" : wait ? "wait" : "none" }, splits: null, intervals: null };
   if (steps && steps.length) {
     let total = steps.filter((s) => s.kind !== "rest").length;

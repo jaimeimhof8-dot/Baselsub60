@@ -67,9 +67,10 @@ test("reviewAll: alle Einheiten, neueste zuerst, Datenlage gezählt; Rechnung is
   assert.match(keyLine(a.rows[3]), /Puls Arbeit 175/);
 });
 
-test("Datenlage: lapsV 3 ohne Runden bietet keinen Abruf; Puls nur gesamt oder nur in einem Teil der Runden", () => {
+test("Datenlage: lapsV 4 ohne Runden bietet keinen Abruf (lapsV 3 ohne Runden schon: Personal API); Puls nur gesamt oder nur in einem Teil der Runden", () => {
   const g = (o) => ({ src: "garmin", lapsV: 3, ...o });
-  assert.equal(dataState(g({ laps: [] }), { garminOn: true }).refetch, false);
+  assert.equal(dataState({ src: "garmin", lapsV: 4, laps: [] }, { garminOn: true }).refetch, false);
+  assert.equal(dataState(g({ laps: [] }), { garminOn: true }).refetch, true);
   assert.equal(dataState({ src: "garmin", laps: [] }, { garminOn: true }).refetch, true);
   const noHr = dataState(g({ hr: 140, laps: [{ d: 1000, t: 300 }] }), { garminOn: true });
   assert.equal(noHr.state, "partial");

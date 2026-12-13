@@ -15065,7 +15065,8 @@
         font-size: 14px;
       }
       .rh-lib-go {
-        width: 100%;
+        box-sizing: border-box;
+        width: calc(100% - 36px);
         margin-top: 12px;
       }
       .rh-intro {
@@ -18250,10 +18251,10 @@
         const lib = ["mob", "A", "B", "C"]
           .map((id) => {
             const r = rehab.ROUTINES[id];
-            return `<details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>${esc(rhShort(id))}</b><span>${r.min} Min.${r.rounds ? " · " + esc(r.rounds) : ""}</span></span><span class="rh-chev">${RH_I.chev}</span></summary><p class="s6-sub">${esc(r.note)}</p><ol class="rh-ex">${r.items.map(([n, dose, cue]) => `<li><div><b>${esc(n)}</b><span class="rh-dose">${esc(dose)}</span></div><span class="s6-sub">${esc(cue)}</span></li>`).join("")}</ol><button type="button" class="s6-btn rh-lib-go" data-act="rx-start" data-r="${id}" data-i="${t}">${RH_I.play}<span>Geführt starten</span></button></details>`;
+            return `<details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>${esc(rhShort(id))}</b><span>${r.min} Min.${r.rounds ? " · " + esc(r.rounds) : ""}</span></span><span class="rh-chev">${RH_I.chev}</span></summary><p class="s6-sub">${esc(r.note)}</p><ol class="rh-ex">${rehab.itemsFor(id, t).map(([n, dose, cue]) => `<li><div><b>${esc(n)}</b><span class="rh-dose">${esc(dose)}</span></div><span class="s6-sub">${esc(cue)}</span></li>`).join("")}</ol><button type="button" class="s6-btn rh-lib-go" data-act="rx-start" data-r="${id}" data-i="${t}">${RH_I.play}<span>Geführt starten</span></button></details>`;
           })
           .join("");
-        const help = `<details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>Pump mitten in der Einheit</b><span>3 Schritte</span></span><span class="rh-chev">${RH_I.chev}</span></summary><ol class="rh-steps">${rehab.PUMP_STEPS.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></details><details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>Cool-down</b><span>nach harten Einheiten · 8 Min.</span></span><span class="rh-chev">${RH_I.chev}</span></summary><ol class="rh-ex">${rehab.COOLDOWN.map(([n, d]) => `<li><div><b>${esc(n)}</b><span class="rh-dose">${esc(d)}</span></div></li>`).join("")}</ol></details>`;
+        const help = `<details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>${esc(rehab.SORENSEN.title)}</b><span>Messpunkt Phase 1 und 3</span></span><span class="rh-chev">${RH_I.chev}</span></summary><p class="s6-sub">${esc(rehab.SORENSEN.how)} ${esc(rehab.SORENSEN.norm)}</p></details><details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>Pump mitten in der Einheit</b><span>3 Schritte</span></span><span class="rh-chev">${RH_I.chev}</span></summary><ol class="rh-steps">${rehab.PUMP_STEPS.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></details><details class="s6-card rh-lib"><summary><span class="rh-row-tx"><b>Cool-down</b><span>nach harten Einheiten · 8 Min.</span></span><span class="rh-chev">${RH_I.chev}</span></summary><ol class="rh-ex">${rehab.COOLDOWN.map(([n, d]) => `<li><div><b>${esc(n)}</b><span class="rh-dose">${esc(d)}</span></div></li>`).join("")}</ol></details>`;
         return `<div class="s6 s6-page s6-rh">${head}${today}${week}${phases}<h2 class="rh-h2">Übungen</h2>${lib}<h2 class="rh-h2">Hilfe</h2>${help}<div class="rh-foot"><button type="button" class="rh-off" data-act="rehab-off">Programm ausschalten</button>${disc}</div></div>`;
       }
 
@@ -18265,7 +18266,7 @@
         if (!rehab.ROUTINES[id]) return;
         if (rx) rxClose(true);
         const day = i != null && !isNaN(i) ? +i : rhDay();
-        rx = { id, i: day, k: keyI(day), list: rehab.steps(id), pos: 0, t0: 0, left: null, run: false, fin: false, sk: 0 };
+        rx = { id, i: day, k: keyI(day), list: rehab.steps(id, day), pos: 0, t0: 0, left: null, run: false, fin: false, sk: 0 };
         rx.left = rx.list[0] && rx.list[0].secs != null ? rx.list[0].secs : null;
         try {
           navigator.wakeLock && navigator.wakeLock.request("screen").then((l) => (rxLock = l)).catch(() => {});

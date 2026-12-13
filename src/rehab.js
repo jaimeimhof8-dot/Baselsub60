@@ -6,23 +6,24 @@
 /** Core-Routinen und Mobility. items: [Übung, Dosis, Hinweis] */
 export const ROUTINES = {
   A: {
-    title: "Routine A · statisch", min: 8, rounds: "2 Runden",
+    title: "Routine A · statisch", min: 10, rounds: "2 Runden",
     note: "Becken berührt beim Wechsel den Boden nicht.",
     items: [
       ["Plank", "60 s", "Gesäss und Bauch aktiv, Becken leicht nach hinten gekippt"],
       ["Side Plank", "30 s pro Seite", "Hüfte hoch, Körper eine Linie"],
-      ["Reverse Plank", "30 s", "Gesäss fest, kein Durchhängen"],
+      ["Bird Dog", "5 pro Seite", "Je 8 s halten: Arm und Bein gestreckt, Rücken bleibt ruhig wie ein Tisch"],
       ["Glute Bridge Hold", "45 s", "Druck über die Fersen, Rippen unten"],
     ],
   },
   B: {
-    title: "Routine B · Anti-Extension", min: 10, rounds: "",
+    title: "Routine B · Anti-Extension", min: 12, rounds: "",
     note: "Gegen das Hohlkreuz plus Ausdauer für den Rückenstrecker.",
     items: [
       ["Dead Bug", "2×8 pro Seite", "Langsam, Lende bleibt am Boden"],
       ["RKC-Plank", "3×15 s", "Ellbogen weit vorne, Quadrizeps und Gesäss maximal"],
       ["Hyper Hold", "2×30 s", "Rückenstrecker-Bank, neutral halten"],
       ["Pallof Press", "2×10 pro Seite", "Rumpf dreht nicht mit"],
+      ["Hip Hinge mit Stab", "2×10", "Stab berührt Hinterkopf, Brust und Kreuzbein; Bewegung nur aus der Hüfte"],
     ],
   },
   C: {
@@ -65,17 +66,35 @@ export const PUMP_STEPS = [
 export const PHASES = [
   { n: 1, from: 60, to: 69, title: "Messen und entlasten", range: "11.12. – 20.12.",
     goal: "Herausfinden, wo und wann der Pump kommt.",
-    todo: ["Halb-Sim B (Sa 12.12.) seitlich filmen, Pump pro Station notieren", "Mo-Rudern brustgestützt, Farmers Hold nur So", "Routine A 5× pro Woche, Mobility vor jeder Einheit"] },
+    todo: ["Halb-Sim B (Sa 12.12.) seitlich filmen, Pump pro Station notieren", "Mo-Rudern brustgestützt, Farmers Hold nur So", "Routine A 5× pro Woche, Mobility vor jeder Einheit", "Sørensen-Test: Ausgangswert messen"] },
   { n: 2, from: 70, to: 83, title: "Basis aufbauen", range: "21.12. – 03.01.",
     goal: "Gesäss und Bauch tragen mit.",
     todo: ["Routine A täglich, Routine B Mo und Do", "Bracing-Atmung bei jeder Station bewusst üben", "Kreatin-Testfenster (3 g/Tag)"] },
   { n: 3, from: 84, to: 104, title: "Spezifisch", range: "04.01. – 24.01.",
     goal: "Pump bei der vollen Simulation nicht mehr oder erst spät.",
-    todo: ["Routine A täglich, Mo Routine B, Do Routine C", "Messpunkte: Dreiviertel-Sim 09.01. und Generalprobe 23.01.", "Ziel: Pump ≤ 3/10, keine Station abgebrochen"] },
+    todo: ["Routine A täglich, Mo Routine B, Do Routine C", "Messpunkte: Dreiviertel-Sim 09.01. und Generalprobe 23.01.", "Ziel: Pump ≤ 3/10, keine Station abgebrochen", "Hyper Hold neu 2×45 s", "Sørensen-Test wiederholen: länger als in Phase 1"] },
   { n: 4, from: 105, to: 124, title: "Taper", range: "25.01. – 13.02.",
     goal: "Frisch an den Start.",
     todo: ["Routine A 3× pro Woche (Mo, Mi, Fr), kürzer", "Keine neuen Übungen, Mobility täglich", "Letzte Core-Einheit Mi 10.02."] },
 ];
+/** Steigerung: ab einer Phase gilt für eine Übung eine neue Dosis. {Phase: {Übung: Dosis}} */
+export const PROGRESSION = { 3: { "Hyper Hold": "2×45 s" }, 4: { "Hyper Hold": "2×45 s" } };
+
+/** Sørensen-Test (Ausdauer der Rückenstrecker): Messpunkt in Phase 1 und 3 */
+export const SORENSEN = {
+  title: "Sørensen-Test",
+  how: "Auf der Rückenstrecker-Bank, Hüfte auf dem Polster, Beine fixiert. Oberkörper waagrecht halten, Arme vor der Brust gekreuzt. Zeit stoppen, bis der Oberkörper absinkt (höchstens 4 Min.). Zeit im Tagebuch notieren.",
+  norm: "Unter 2 Min. ist eher schwach, über 3 Min. gut.",
+};
+
+/** Übungen einer Routine an Tag i, mit der Steigerung der Phase. Ohne Tag: Grundform. */
+export function itemsFor(id, i) {
+  const r = ROUTINES[id];
+  if (!r) return [];
+  const ph = i == null ? null : phaseOf(i), up = (ph && PROGRESSION[ph.n]) || {};
+  return r.items.map(([n, dose, cue]) => [n, up[n] || dose, cue]);
+}
+
 export const LAST_CORE = 121; // Mi 10.02.2027
 export const RACE_IDX = 124;
 
@@ -152,13 +171,13 @@ export function parseDose(dose) {
 const roundsOf = (r) => { const m = /(\d+)\s*Runden/.exec(r.rounds || ""); return m ? +m[1] : 1; };
 
 /** Schritte einer Routine. Jeder Schritt: {kind: "hold"|"reps"|"rest", ex, name, cue, dose, secs?, reps?, set, sets, side?, round, rounds} */
-export function steps(id) {
+export function steps(id, i) {
   const r = ROUTINES[id];
   if (!r) return [];
-  const rounds = roundsOf(r), out = [];
+  const rounds = roundsOf(r), out = [], items = itemsFor(id, i);
   for (let rd = 1; rd <= rounds; rd++) {
     if (rd > 1) out.push({ kind: "rest", secs: REST_ROUND, name: `Pause vor Runde ${rd}`, round: rd, rounds });
-    r.items.forEach(([name, dose, cue], ex) => {
+    items.forEach(([name, dose, cue], ex) => {
       const d = parseDose(dose);
       for (let s = 1; s <= d.sets; s++) {
         if (s > 1) out.push({ kind: "rest", secs: REST_SET, name: "Pause", ex, round: rd, rounds });

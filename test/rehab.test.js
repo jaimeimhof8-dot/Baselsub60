@@ -92,8 +92,12 @@ test("Jede Dosis aller Routinen ist lesbar", () => {
 test("Routine A: 2 Runden, Side Plank pro Seite, Pause zwischen den Runden", () => {
   const s = steps("A");
   const work = s.filter((x) => x.kind !== "rest");
-  assert.equal(work.length, 10); // (Plank, SP links, SP rechts, Reverse, Bridge) × 2
-  assert.deepEqual(s.filter((x) => x.kind === "rest").map((x) => x.secs), [5, 5, 5, 5, REST_ROUND, 5, 5, 5, 5]);
+  assert.equal(work.length, 10); // (Plank, SP links, SP rechts, Bird Dog, Bridge) × 2
+  // Wechselpause nur zwischen zwei Haltezeiten; Bird Dog wird angetippt
+  assert.deepEqual(s.filter((x) => x.kind === "rest").map((x) => x.secs), [5, 5, REST_ROUND, 5, 5]);
+  assert.equal(work[3].name, "Bird Dog");
+  assert.equal(work[3].kind, "reps");
+  assert.equal(work[3].side, "pro Seite");
   assert.ok(s.filter((x) => x.kind === "rest" && x.secs === 5).every((x) => x.sw));
   assert.deepEqual(work.slice(1, 3).map((x) => x.side), ["links", "rechts"]);
   assert.equal(work[0].secs, 60);
@@ -131,4 +135,26 @@ test("Ampel aus dem Check-in und nächste offene Routine", () => {
   assert.equal(ampelOf(null), null);
   assert.equal(nextOpen(["mob", "A"], { mob: 1 }), "A");
   assert.equal(nextOpen(["mob", "A"], { mob: 1, A: 1 }), null);
+});
+
+import { itemsFor, PROGRESSION, SORENSEN } from "../src/rehab.js";
+
+test("Steigerung: Hyper Hold ab Phase 3 länger, vorher Grundform", () => {
+  const hh = (i) => itemsFor("B", i).find(([n]) => n === "Hyper Hold")[1];
+  assert.equal(hh(70), "2×30 s"); // Phase 2
+  assert.equal(hh(84), "2×45 s"); // Phase 3
+  assert.equal(hh(undefined), "2×30 s");
+  assert.ok(Object.keys(PROGRESSION).length);
+  const holds = steps("B", 84).filter((x) => x.name === "Hyper Hold" && x.kind === "hold");
+  assert.deepEqual(holds.map((x) => x.secs), [45, 45]);
+  assert.deepEqual(steps("B", 70).filter((x) => x.name === "Hyper Hold" && x.kind === "hold").map((x) => x.secs), [30, 30]);
+  assert.deepEqual(itemsFor("gibtsnicht", 84), []);
+});
+
+test("Routine B mit Hip Hinge, Sørensen-Test als Messpunkt in Phase 1 und 3", () => {
+  assert.ok(ROUTINES.B.items.some(([n]) => n === "Hip Hinge mit Stab"));
+  assert.ok(!ROUTINES.A.items.some(([n]) => n === "Reverse Plank"));
+  assert.ok(PHASES[0].todo.some((x) => x.includes("Sørensen")));
+  assert.ok(PHASES[2].todo.some((x) => x.includes("Sørensen")));
+  assert.ok(SORENSEN.how.length > 20);
 });

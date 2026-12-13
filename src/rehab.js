@@ -3,7 +3,7 @@
 // Reine Funktionen, ohne DOM. Tag-Index wie überall: 0 = Mo 12.10.2026 (src/dates.js).
 // Gespeicherte Form: S.rehab = {on: bool} (Ganzes), S.rehabDone = {"jjjj-m-t": {A: 1, B: 1, mob: 1}} (pro Tag zusammengeführt).
 
-/** Core-Routinen und Mobility. items: [Übung, Dosis, Hinweis] */
+/** Core-Routinen und Warm-up. items: [Übung, Dosis, Hinweis] */
 export const ROUTINES = {
   A: {
     title: "Routine A · statisch", min: 10, rounds: "2 Runden",
@@ -37,12 +37,16 @@ export const ROUTINES = {
     ],
   },
   mob: {
-    title: "Mobility", min: 5, rounds: "",
-    note: "Vor jeder Einheit. Spiegeltest einmal pro Woche als Kontrolle.",
+    // Schlüssel bleibt "mob" (gespeicherte Häkchen). Warm-up nach McGill: Wirbelsäule bewegen statt dehnen,
+    // Gesäss wecken, Hüftbeuger dynamisch öffnen, Bracing üben. Lange statische Dehnung erst im Cool-down.
+    title: "Warm-up · vor dem Training", min: 6, rounds: "",
+    note: "Vor jeder Einheit. Danach 3–5 Min. locker Rad oder Rudern, dann los.",
     items: [
-      ["Hüftbeuger im Halbkniestand", "45 s pro Seite", "Gesäss angespannt, Becken nach hinten gekippt"],
-      ["Couch Stretch", "45 s pro Seite", "Rippen unten, kein Hohlkreuz"],
-      ["BWS-Rotation im Vierfüssler", "8 pro Seite", "Blick folgt der Hand"],
+      ["Cat-Camel", "8", "Langsam rund und hohl im Vierfüssler, nur bewegen, nicht ans Ende drücken"],
+      ["Glute Bridge", "10", "Oben 2 s halten, Gesäss fest, Rippen unten"],
+      ["Ausfallschritt mit Becken-Kippen", "6 pro Seite", "Hinteres Gesäss fest, Becken nach hinten kippen, 2 s halten"],
+      ["BWS-Rotation im Vierfüssler", "6 pro Seite", "Blick folgt der Hand, Lende bleibt ruhig"],
+      ["Bracing-Atmung im Stand", "5 Atemzüge", "Einatmen, Bauch und Gesäss fest, über die Lippen aus – wie im Rennen"],
     ],
   },
 };
@@ -66,7 +70,7 @@ export const PUMP_STEPS = [
 export const PHASES = [
   { n: 1, from: 60, to: 69, title: "Messen und entlasten", range: "11.12. – 20.12.",
     goal: "Herausfinden, wo und wann der Pump kommt.",
-    todo: ["Halb-Sim B (Sa 12.12.) seitlich filmen, Pump pro Station notieren", "Mo-Rudern brustgestützt, Farmers Hold nur So", "Routine A 5× pro Woche, Mobility vor jeder Einheit", "Sørensen-Test: Ausgangswert messen"] },
+    todo: ["Halb-Sim B (Sa 12.12.) seitlich filmen, Pump pro Station notieren", "Mo-Rudern brustgestützt, Farmers Hold nur So", "Routine A 5× pro Woche, Warm-up vor jeder Einheit", "Sørensen-Test: Ausgangswert messen"] },
   { n: 2, from: 70, to: 83, title: "Basis aufbauen", range: "21.12. – 03.01.",
     goal: "Gesäss und Bauch tragen mit.",
     todo: ["Routine A täglich, Routine B Mo und Do", "Bracing-Atmung bei jeder Station bewusst üben", "Kreatin-Testfenster (3 g/Tag)"] },
@@ -75,7 +79,7 @@ export const PHASES = [
     todo: ["Routine A täglich, Mo Routine B, Do Routine C", "Messpunkte: Dreiviertel-Sim 09.01. und Generalprobe 23.01.", "Ziel: Pump ≤ 3/10, keine Station abgebrochen", "Hyper Hold neu 2×45 s", "Sørensen-Test wiederholen: länger als in Phase 1"] },
   { n: 4, from: 105, to: 124, title: "Taper", range: "25.01. – 13.02.",
     goal: "Frisch an den Start.",
-    todo: ["Routine A 3× pro Woche (Mo, Mi, Fr), kürzer", "Keine neuen Übungen, Mobility täglich", "Letzte Core-Einheit Mi 10.02."] },
+    todo: ["Routine A 3× pro Woche (Mo, Mi, Fr), kürzer", "Keine neuen Übungen, Warm-up täglich", "Letzte Core-Einheit Mi 10.02."] },
 ];
 /** Steigerung: ab einer Phase gilt für eine Übung eine neue Dosis. {Phase: {Übung: Dosis}} */
 export const PROGRESSION = { 3: { "Hyper Hold": "2×45 s" }, 4: { "Hyper Hold": "2×45 s" } };
@@ -126,7 +130,7 @@ export function progress(ids, doneMap) {
   return { n: ids.length, done: ids.filter((id) => d[id]).length };
 }
 
-/** Erledigte Routinen (ohne Mobility) in der Woche von Tag i, gegen die geplanten. */
+/** Erledigte Routinen (ohne Warm-up) in der Woche von Tag i, gegen die geplanten. */
 export function weekCount(i, doneOf) {
   const w0 = Math.floor(i / 7) * 7;
   let plan = 0, done = 0;

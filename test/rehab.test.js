@@ -158,3 +158,14 @@ test("Routine B mit Hip Hinge, Sørensen-Test als Messpunkt in Phase 1 und 3", (
   assert.ok(PHASES[2].todo.some((x) => x.includes("Sørensen")));
   assert.ok(SORENSEN.how.length > 20);
 });
+
+test("Warm-up vor dem Training: bewegen statt dehnen, ohne Timer", () => {
+  const w = ROUTINES.mob;
+  assert.ok(w.title.startsWith("Warm-up"));
+  assert.equal(w.items[0][0], "Cat-Camel");
+  assert.ok(!w.items.some(([n]) => /Couch|Dehnung/.test(n)));
+  const s = steps("mob");
+  assert.ok(s.every((x) => x.kind === "reps"));
+  assert.equal(s.length, w.items.length);
+  assert.deepEqual(routinesFor(68), ["mob"]); // auch am Sim-Tag
+});

@@ -13800,6 +13800,12 @@
         flex: 1;
         min-width: 0;
       }
+      .ed-up {
+        font-size: 18px !important;
+      }
+      .ed-r:first-child .ed-up {
+        visibility: hidden;
+      }
       .ed-x {
         flex: none;
         width: 40px;
@@ -15769,7 +15775,7 @@
       </nav>
       <div id="acct"></div>
       <!-- App-Version (gleich wie der Cache-Name in sw.js): zeigt, ob das Gerät die neueste Version ausführt -->
-      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 165</p>
+      <p id="appv" style="margin:12px 16px;font-size:12px;color:var(--muted)">App-Version 166</p>
     </div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -15904,6 +15910,7 @@
       import { intervalOf, raiseProposal, shiftDays, judgeSession } from "./src/tempo.js";
       import { alignLaps } from "./src/align.js";
       import { simSteps } from "./src/simsteps.js";
+      import { renumberRounds } from "./src/rounds.js";
       import { lauftagSteps, alignLauf } from "./src/lauftag.js";
       import { planSteps } from "./src/garmin-workout.js";
       import { fingerprint, createSender } from "./src/garmin-auto.js";
@@ -18490,7 +18497,7 @@
     <div class="card k-${p.k}">
       <label class="lbl" for="ed-t">Titel</label><input type="text" id="ed-t" value="${esc(p.t)}">
       <span class="lbl">Übungen</span>
-      <div id="ed-list" class="ed-list">${p.i.map((t) => `<div class="ed-r"><span class="n"></span><input type="text" class="ed-li" value="${esc(t)}" aria-label="Übung"><button type="button" class="ed-x" data-act="ed-del" aria-label="Übung löschen">×</button></div>`).join("")}</div>
+      <div id="ed-list" class="ed-list">${p.i.map((t) => `<div class="ed-r"><span class="n"></span><input type="text" class="ed-li" value="${esc(t)}" aria-label="Übung"><button type="button" class="ed-x ed-up" data-act="ed-up" aria-label="Nach oben schieben">↑</button><button type="button" class="ed-x" data-act="ed-del" aria-label="Übung löschen">×</button></div>`).join("")}</div>
       <button type="button" class="btn" data-act="ed-add">＋ Übung hinzufügen</button>
       <textarea id="ed-i" hidden>${esc(p.i.join("\n"))}</textarea>
       <label class="lbl" for="ed-n">Hinweis</label><textarea id="ed-n">${esc(p.n)}</textarea>
@@ -23012,7 +23019,7 @@
         const on = cmpTab[dk] === "cmp";
         out.on = on;
         out.tabs = `<div class="cmp-tabs" role="tablist" aria-label="Ansicht">${[["an", "Auswertung"], ["cmp", "Vergleich"]].map(([t, l]) => `<button type="button" role="tab" id="cmptab-${t}-${i}" aria-selected="${(t === "cmp") === on}" class="${(t === "cmp") === on ? "on" : ""}" data-act="cmp-tab" data-i="${i}" data-t="${t}">${l}</button>`).join("")}</div>`;
-        if (on) out.panel = `<div role="tabpanel" aria-labelledby="cmptab-cmp-${i}"><p class="cmp-sub">${e.demo ? "<b>DEMO-DATEN (Testkopie)</b> · " : ""}${esc(shortDay(i))} · ${esc(ME)} und ${esc(PARTNER)}, Zeitverlauf und Runden. Nur Zahlen, keine Wertung.</p>${comparePanelHtml(dk, model, esc, { me, pa: paAct, steps: s7Steps(p), maxHr })}</div>`;
+        if (on) out.panel = `<div role="tabpanel" aria-labelledby="cmptab-cmp-${i}"><p class="cmp-sub">${e.demo ? "<b>DEMO-DATEN (Testkopie)</b> · " : ""}${esc(shortDay(i))} · ${esc(ME)} und ${esc(PARTNER)}, Zeitverlauf und Runden. Nur Zahlen, keine Wertung.</p>${comparePanelHtml(dk, model, esc, { me, pa: paAct, steps: s7Steps(p), maxHr })}${s7Steps(p) ? `<p class="cmp-sub">Stationen in anderer Reihenfolge gemacht? Zeile nach oben schieben, «Nur für mich speichern», dann passen deine Runden wieder.</p><button type="button" class="btn ghost sm" data-edit="${i}">Reihenfolge anpassen</button>` : ""}</div>`;
         return out;
       }
       function s7AnHtml(i, p) {
@@ -27203,9 +27210,19 @@
         if (d.act === "ed-add") {
           const r = document.createElement("div");
           r.className = "ed-r";
-          r.innerHTML = `<span class="n"></span><input type="text" class="ed-li" value="" aria-label="Übung" placeholder="z. B. Back Squat 4×5, Pause 150 s"><button type="button" class="ed-x" data-act="ed-del" aria-label="Übung löschen">×</button>`;
+          r.innerHTML = `<span class="n"></span><input type="text" class="ed-li" value="" aria-label="Übung" placeholder="z. B. Back Squat 4×5, Pause 150 s"><button type="button" class="ed-x ed-up" data-act="ed-up" aria-label="Nach oben schieben">↑</button><button type="button" class="ed-x" data-act="ed-del" aria-label="Übung löschen">×</button>`;
           $("#ed-list").appendChild(r);
           r.querySelector("input").focus();
+          return;
+        }
+        if (d.act === "ed-up") {
+          // Reihenfolge anders gemacht (z. B. Sled Push vor den Burpees): Zeile nach oben, Runden-Nummern beim Speichern neu
+          const r = t.closest(".ed-r"),
+            prev = r && r.previousElementSibling;
+          if (prev) {
+            r.parentNode.insertBefore(r, prev);
+            edSync();
+          }
           return;
         }
         if (d.act === "ed-del") {
@@ -27216,11 +27233,12 @@
         }
         if (d.act === "edit-save") {
           edSync();
-          const lines = $("#ed-i")
+          let lines = $("#ed-i")
             .value.split("\n")
             .map((s) => s.trim())
             .filter(Boolean);
           if (!lines.length) return toast("Mindestens eine Übung eintragen");
+          lines = renumberRounds(lines);
           const src = srcOf(editFrom),
             k = S.edit[src] && S.edit[src].k; // vom Coach gesetzte Disziplin behalten
           S.edit[src] = {
@@ -27245,10 +27263,10 @@
             }));
           } else {
             edSync();
-            const lines = $("#ed-i")
+            const lines = renumberRounds($("#ed-i")
               .value.split("\n")
               .map((x) => x.trim())
-              .filter(Boolean);
+              .filter(Boolean));
             if (!lines.length) return toast("Mindestens eine Übung eintragen");
             if (!$("#ed-t").value.trim()) return toast("Titel fehlt");
             if (
